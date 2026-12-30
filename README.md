@@ -6,7 +6,8 @@ chose, checks them, and says plainly when something is missing, late or odd.
 **Read this first**
 
 - **The portfolio is simulated.** No real money. Its amounts and trades are invented.
-- **This is stage 2 of 3.** The company research does not exist yet. The official count of planted
+- **Stage 3 of 3 has begun.** The local web page exists. The valuation of the five research
+  companies and the month-end pack do not. The official count of planted
   errors opens on 11 January 2027. Until then the book is a trial that does not count.
 - **The prices in the demo are invented** and marked SAMPLE. The figures from SEC filings are real.
 - **It was built with an AI assistant**, which wrote most of the code and documents. The daily
@@ -48,6 +49,7 @@ Each day is green, amber (look at it) or red (failed; it is tried again next tim
 | `figures.csv` | Each figure with its SEC tag, filing number, filing date and link |
 | `checks.csv` | Every check that raised a flag or could not be done, with the reason |
 | `coverage.csv` | One line per company: found, worked out, missing, flagged |
+| `desk.html` | The same results as one page. Open it in a browser; it loads nothing from the internet |
 | `daily_pnl.csv` | Each day's P&L on both sides, and its causes |
 | `positions.csv` | Shares and closes on both sides on the last day |
 | `breaks.csv` | Every difference found, its age and its size in USD |
@@ -130,6 +132,8 @@ the checks.** They show that the parts fit together, not how the checks would do
 | `src/market_desk/planting.py`, `score.py` | Planted errors and their key; the score |
 | `src/market_desk/breaks.py` | The ten checks that compare the two records |
 | `src/market_desk/report.py`, `book_report.py` | The status page and tables |
+| `src/market_desk/page.py`, `page.css`, `page.js` | The local web page |
+| `run_compare_closes.py` | Compares official closes, typed in by hand, with the provider's |
 | `run_measure.py` | Measures the ten checks on many invented markets |
 | `config/` | Companies, tags, limits, portfolio and rules |
 | `docs/schedule.md` | How to run it every day. Nothing is installed for you |

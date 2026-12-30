@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from market_desk.book_report import write_book  # noqa: E402
 from market_desk.daily import RED, DailyRun  # noqa: E402
 from market_desk.errors import DeskError  # noqa: E402
+from market_desk.page import write_failed_page, write_page  # noqa: E402
 from market_desk.planting import AnswerKey  # noqa: E402
 from market_desk.portfolio import advance, check_names, load_plan  # noqa: E402
 from market_desk.prices import open_source  # noqa: E402
@@ -50,15 +51,16 @@ def work(source_name: str, now: datetime, with_sec: bool) -> int:
     check_names(plan, {company.ticker for company in companies})
     try:
         book = advance(store, key, plan, now, result.target, result.run)
-        portfolio = write_book(output, store, key, book)
+        portfolio, waiting = write_book(output, store, key, book), book.waiting
     except DeskError as error:
         result.problems.append(f"Portfolio: {error}")
         store.log(result.run, now.isoformat(timespec="seconds"), "problem", str(error))
-        portfolio = []
+        portfolio, waiting = [], f"The portfolio stopped: {error}"
     key.close()
 
     text = status_text(result, flags, store.day_statuses()) + "\n".join([*portfolio, ""])
     write_whole(output / "status.txt", text)
+    write_page(output, result, companies, store.day_statuses(), waiting)
     print(text + f"\nData fingerprint  {store.fingerprint()}")
     store.close()
     return 1 if result.colour == RED else 0
@@ -89,7 +91,9 @@ def main() -> int:
         except Exception as error:  # whatever happens, the status file must not stay green
             detail = str(error) if isinstance(error, DeskError) else traceback.format_exc()
             text = f"STATUS: RED\n\nThe run at {now:%Y-%m-%d %H:%M %Z} stopped.\n{detail}\n"
-            write_whole(ROOT / "output" / options.source / "status.txt", text)
+            output = ROOT / "output" / options.source
+            write_whole(output / "status.txt", text)
+            write_failed_page(output, options.source, f"{now:%Y-%m-%dT%H:%M%z}", detail)
             print(text, file=sys.stderr)
             return 1
 

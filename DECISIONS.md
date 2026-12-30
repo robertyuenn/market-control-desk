@@ -143,3 +143,13 @@ Limits were tried on 100 invented markets and measured on 300 others:
 
 They would need a model price and a volatility that the free plan does not give, so the numbers would
 be invented on both sides. The sister project already covers options.
+
+## Local web page (stage 3)
+
+| Choice | Reason | Status |
+|---|---|---|
+| One file, written by the daily run and opened from the disk. No server, no libraries, nothing loaded from the internet | Fewest parts that can break or leak | Proposed |
+| Its numbers are read back from the CSV files | The page and the tables cannot differ | Applied |
+| With real prices it says PRIVATE at the top; with sample prices, SAMPLE | The price licence does not allow charts made from the data to be published | Applied |
+| A run that stops writes a red page, and a page older than four days says so | An old green page would be worse than none | Applied |
+| No rating, target price or view. AFFO shows "not filled in" | The view is the owner's. AFFO is not in the SEC's structured data | Applied |
