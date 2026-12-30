@@ -58,6 +58,14 @@ def read_filings(submissions: dict) -> list[tuple]:
     return [row for row in rows if row[1] in WATCHED]
 
 
+def read_items(submissions: dict) -> dict[str, str]:
+    """The item codes of each 8-K: which kinds of event the company says it reports."""
+    recent = submissions["filings"]["recent"]
+    codes = recent.get("items", [])
+    rows = zip(recent["accessionNumber"], recent["form"], codes, strict=False)
+    return {accn: items for accn, form, items in rows if form.startswith("8-K") and items}
+
+
 def read_facts(raw: dict, tags: set[str], since: str, only: set[str] | None = None) -> dict:
     """Pick the tags we use from 10-K and 10-Q reports.
 
@@ -103,11 +111,11 @@ def refresh(
             submissions = client.submissions(company.cik)
             if company.ticker not in submissions.get("tickers", []):
                 raise DeskError(f"the SEC does not list {company.ticker} under {company.cik}.")
-            filings = read_filings(submissions)
+            filings, items = read_filings(submissions), read_items(submissions)
             reports = {filing[0] for filing in filings if filing[1] in (*REPORTS, *AMENDED)}
             fresh = bool(reports - held[company.cik])
             if not fresh and not reread:
-                return filings, None
+                return filings, items, None
 
             def numbers(cik: int) -> dict:
                 kept = None if fresh else client.cached_facts(cik)
@@ -117,7 +125,7 @@ def refresh(
             if company.co_cik:
                 partner = numbers(company.co_cik)
                 facts = read_facts(partner, tags, since, only=reports) | facts
-            return filings, facts
+            return filings, items, facts
         except SourceBlocked:
             raise
         except DeskError as error:
@@ -133,7 +141,8 @@ def refresh(
             if isinstance(result, DeskError):
                 news.errors.append(f"{company.ticker}: {result}")
                 continue
-            filings, facts = result
+            filings, items, facts = result
+            store.save_items(company.cik, items)
             for filing in store.save_filings(company.cik, filings, run):
                 news.new_filings.append((company.ticker, filing))
             if facts is not None:

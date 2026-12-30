@@ -4,12 +4,13 @@ Running it again changes nothing if nothing changed outside. A day turns red whe
 missing or wrong, or when the SEC part failed on that run. Red days are tried again next time.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from fractions import Fraction
 
 from market_desk.errors import DeskError, NotReady, require_number
+from market_desk.links import filing_link
 from market_desk.prices import Bar, PriceSource
 from market_desk.sec_client import SecClient
 from market_desk.sec_load import SecNews, refresh
@@ -71,13 +72,15 @@ class DailyRun:
         sec: SecClient | None = None,
         tags: set[str] | None = None,
         say: Callable[[str], None] = lambda text: None,
+        watch: Iterable[str] = (),  # shares we hold: their 8-Ks are read for splits and spin-offs
     ):
         self.store, self.source, self.companies = store, source, companies
         self.settings, self.now, self.sec, self.tags = settings, now, sec, tags or set()
-        self.say = say
+        self.say, self.watch = say, set(watch)
         self.symbols = [company.ticker for company in companies]
         self.run = f"{now.astimezone(NEW_YORK):%Y%m%d-%H%M%S}"
         self.bad: dict[date, list[str]] = {}
+        self.alerts: dict[str, list[str]] = {}
 
     def go(self) -> RunResult:
         """Do the whole run. Data errors end up in the result, not as a crash."""
@@ -96,6 +99,7 @@ class DailyRun:
         pending = [day for day in every if held.get(str(day), (RED,))[0] == RED]
         window = every[-prices["recheck_sessions"] :]
         self._prices(result, pending, sorted({*pending, *window}))
+        self._late_alerts(result, window)
         self.store.commit()
         self._log("end", result.colour)
         return result
@@ -127,6 +131,7 @@ class DailyRun:
         batches = [wanted[at : at + size] for at in range(0, len(wanted), size)]
         try:
             self._save_actions(result, wanted[0], wanted[-1])
+            self.alerts = self._event_alerts()
             for number, days in enumerate(batches, 1):
                 mine = [day for day in pending if day in days]
                 try:
@@ -241,8 +246,8 @@ class DailyRun:
         self._finish(result, day, errors, self._warnings(day, held, before))
 
     def _warnings(self, day: date, held: dict, before: dict) -> list[str]:
-        """Prices that are possible but need a second look."""
-        warnings = []
+        """What is possible but needs a second look."""
+        warnings = list(self.alerts.get(str(day), []))
         splits, spinoffs = self.store.actions("split"), self.store.actions("spinoff")
         limit = self.settings["prices"]["jump_share"]
         for symbol, (close, volume) in sorted(held.items()):
@@ -266,6 +271,44 @@ class DailyRun:
             if close == old_close and volume in (0, old_volume):
                 warnings.append(f"{symbol} has the same close and volume as {then}: stale?")
         return warnings
+
+    def _event_alerts(self) -> dict[str, list[str]]:
+        """Filings that may mean a split or spin-off, by the first session on or after their day.
+
+        The price source can leave such an event out, and the price need not show it.
+        """
+        rules = self.settings["events"]
+        held = [key for kind in ("split", "spinoff") for key in self.store.actions(kind)]
+        alerts: dict[str, list[str]] = {}
+        for company in self.companies:
+            if company.ticker not in self.watch:
+                continue
+            for accn, filed, items in self.store.items(company.cik):
+                codes = [code for code in items.split(",") if code in rules["codes"]]
+                day = date.fromisoformat(filed)
+                known = any(
+                    who == company.ticker
+                    and abs((date.fromisoformat(when) - day).days) <= rules["near_days"]
+                    for who, when in held
+                )
+                if not codes or known:
+                    continue
+                session = str(sessions(day, day + timedelta(days=10))[0])
+                alerts.setdefault(session, []).append(
+                    f"{company.ticker} filed an 8-K on {filed} with item {' and '.join(codes)}:"
+                    " check for a split or spin-off, and add it to events.csv if there is one."
+                    f" {filing_link(company.cik, accn)}"
+                )
+        return alerts
+
+    def _late_alerts(self, result: RunResult, window: list[date]) -> None:
+        """Filings that were not held yet when a recent day was judged."""
+        statuses, alerts = self.store.day_statuses(), self._event_alerts()
+        for day in map(str, window):
+            said = statuses[day][2] if day in statuses else []
+            notes = [text for text in alerts.get(day, []) if text not in said]
+            if notes:
+                self._mark_corrected(result, date.fromisoformat(day), notes)
 
     def _finish(self, result: RunResult, day: date, errors: list[str], warnings: list[str]):
         colour = RED if errors else AMBER if warnings else GREEN

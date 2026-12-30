@@ -112,6 +112,7 @@ approved the shares, the amounts and Monday 11 January 2027 as the first officia
 | A price corrected later goes into the next day's P&L, under "corrections of earlier days" | A day that is closed is never reopened | Proposed |
 | Spin-offs are taken from [events.csv](config/events.csv), a list checked by a person, and booked like a dividend: the new shares count as sold at their first close | Massive has no spin-offs. It listed two as splits of 1.061 and 1.323, and left out a third that came with a reverse split | Proposed |
 | An event added to that list later also corrects days already loaded | The first load had stored a false split before the list existed | Applied |
+| An 8-K of a held company with item 2.01 or 3.03 turns the day amber, on the evening of its filing day, unless a split or spin-off is held within 10 days | Measured on the 25 shares for 2025 and 2026: 5 filings, of which one was the Honeywell event the provider left out. Adding item 5.03 gives 20 filings and catches no more: a plain split shows as a large price move anyway. Item 8.01 is far too common | Proposed |
 | A split with an odd ratio is refused and turns the day red | It is probably a spin-off, and would invent shares | Applied |
 | No interest on cash, no tax on dividends, no borrowing cost | Kept simple; stated as a limit | Proposed |
 
@@ -133,7 +134,7 @@ approved the shares, the amounts and Monday 11 January 2027 as the first officia
 | Limit | Proposed | Reason |
 |---|---|---|
 | Trade price | 1 cent | Both sides see the same confirmation |
-| Close | 0.2% | Twice the usual honest difference in the invented data. **Real price sources may differ more or less; look at this limit again before the official count** |
+| Close | 0.2% | Twice the usual honest difference in the invented data. **Not validated against a second real source.** Only one is held. Comparing with closes copied by hand is optional, and nothing waits for it |
 | Stale close | unchanged and more than 0.1% off | An unchanged price while the market moved is extra evidence |
 | Reported P&L without support | USD 1 | Rounding only |
 
@@ -152,5 +153,8 @@ be invented on both sides. The sister project already covers options.
 | One file, written by the daily run and opened from the disk. No server, no libraries, nothing loaded from the internet | Fewest parts that can break or leak | Proposed |
 | Its numbers are read back from the CSV files | The page and the tables cannot differ | Applied |
 | With real prices it says PRIVATE at the top; with sample prices, SAMPLE | The price licence does not allow charts made from the data to be published | Applied |
+| The state of the run and the open breaks are two lines | A run can be green while there is work left to do | Applied |
+| The difference of the day is explained line by line: new, moving and closed breaks, small closes, rounding | A break that closes gives its effect back, so the total cannot be read from the open breaks | Applied |
+| On real prices the screen shows counts and percentages only | An AI assistant may read the screen. Two amounts per share and one day's results were once shown that way | Applied |
 | A run that stops writes a red page, and a page older than four days says so | An old green page would be worse than none | Applied |
 | No rating, target price or view. AFFO shows "not filled in" | The view is the owner's. AFFO is not in the SEC's structured data | Applied |

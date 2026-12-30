@@ -16,6 +16,7 @@ class FakeSec:
     def __init__(self):
         self.filings = {1: [], 2: []}
         self.facts = {1: [], 2: [], 22: []}
+        self.items = {}
         self.asked = []
 
     def add(self, cik, accn, end, value, form="10-Q", under=None):
@@ -31,6 +32,7 @@ class FakeSec:
             names = ("accessionNumber", "form", "filingDate", "reportDate", "primaryDocument")
             columns = zip(*self.filings[cik], strict=True) if self.filings[cik] else [[]] * 5
             recent = dict(zip(names, map(list, columns), strict=True))
+            recent["items"] = [self.items.get(accn, "") for accn in recent["accessionNumber"]]
             ticker = {1: "ONE", 2: "TWO"}[cik]
             return json.dumps({"tickers": [ticker], "filings": {"recent": recent}}).encode()
         units = {"USD": self.facts[cik]}

@@ -195,7 +195,7 @@ def test_a_trial_runs_on_real_prices_until_the_official_day_and_stays_apart(tmp_
     assert (result.kind, result.official) == (TRIAL, str(start))
     trial = Ledger(store, plan.name + TRIAL_NAME)
     assert trial.days()[0][0] == str(FIRST)
-    text = "\n".join(write_book(tmp_path, store, key, result))
+    text = "\n".join(write_book(tmp_path, store, key, result).lines)
     assert "TRIAL. Nothing here counts. The official count opens on 2026-11-09" in text
 
     go(tmp_path, date(2026, 11, 6), plan, store=store)
@@ -209,7 +209,7 @@ def test_a_trial_runs_on_real_prices_until_the_official_day_and_stays_apart(tmp_
     assert official.lines(CONTROL, "2026-11-09") != trial.lines(CONTROL, "2026-11-06")
     assert not {e.id for e in key.errors(trial.name)} & {e.id for e in key.errors(official.name)}
 
-    text = "\n".join(write_book(tmp_path, store, key, result))
+    text = "\n".join(write_book(tmp_path, store, key, result).lines)
     assert "OFFICIAL" in text and "NEW COUNT" not in text
     rows = [line.split(",")[:3] for line in (tmp_path / "scorecard.csv").read_text().splitlines()]
     groups = {tuple(row) for row in rows[1:]}

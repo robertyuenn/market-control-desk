@@ -21,6 +21,7 @@ TABLES = {
     " PRIMARY KEY (symbol, day, kind, version)",
     "filing": "cik INTEGER, accn TEXT, form TEXT, filed TEXT, report_date TEXT, document TEXT,"
     " run TEXT, PRIMARY KEY (cik, accn)",
+    "filing_items": "cik INTEGER, accn TEXT, items TEXT, PRIMARY KEY (cik, accn)",
     "fact": "cik INTEGER, tag TEXT, unit TEXT, start TEXT, end TEXT, accn TEXT, version INTEGER,"
     " value REAL, form TEXT, filed TEXT, run TEXT,"
     " PRIMARY KEY (cik, tag, unit, start, end, accn, version)",
@@ -39,8 +40,8 @@ TABLES = {
     "book_day": "book TEXT, day TEXT, timing TEXT, control_value REAL, desk_value REAL,"
     " run TEXT, PRIMARY KEY (book, day)",
 }
-HASHED = ("price", "action", "filing", "fact", "correction", "day_status", "book", "booking",
-          "line", "finding", "book_day")  # fmt: skip
+HASHED = ("price", "action", "filing", "filing_items", "fact", "correction", "day_status",
+          "book", "booking", "line", "finding", "book_day")  # fmt: skip
 
 
 def open_append_only(path: Path, tables: dict[str, str]) -> sqlite3.Connection:
@@ -188,6 +189,21 @@ class Store:
         return self.db.execute(
             "SELECT accn, form, filed, report_date, document FROM filing WHERE cik = ?"
             " ORDER BY filed DESC, accn DESC",
+            (cik,),
+        ).fetchall()
+
+    def save_items(self, cik: int, items: dict[str, str]) -> None:
+        """Keep the item codes of 8-K filings, such as "2.01,9.01"."""
+        self.db.executemany(
+            "INSERT OR IGNORE INTO filing_items VALUES (?, ?, ?)",
+            [(cik, accn, codes) for accn, codes in items.items()],
+        )
+
+    def items(self, cik: int) -> list[tuple[str, str, str]]:
+        """(accession, day filed, item codes) of every 8-K whose codes are held."""
+        return self.db.execute(
+            "SELECT accn, filed, items FROM filing_items JOIN filing USING (cik, accn)"
+            " WHERE cik = ? ORDER BY filed, accn",
             (cik,),
         ).fetchall()
 

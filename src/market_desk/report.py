@@ -5,8 +5,9 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
-from market_desk.daily import GREEN, RED, RunResult
+from market_desk.daily import AMBER, GREEN, RED, RunResult
 from market_desk.figures import Fact, Figure, Filings, make_facts
+from market_desk.links import filing_link
 from market_desk.sec_load import newest_report
 from market_desk.sessions import EARLY_CLOSE, close_time
 from market_desk.settings import Company, concepts_for
@@ -33,11 +34,6 @@ def write_table(path: Path, header: list[str], rows: list[list]) -> None:
         writer.writerow(header)
         writer.writerows(rows)
     part.replace(path)
-
-
-def filing_link(cik: int, accn: str) -> str:
-    """The filing's own page at the SEC, for a person to open in a browser."""
-    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accn.replace('-', '')}/{accn}-index.htm"
 
 
 def _source_text(fact: Fact) -> str:
@@ -159,10 +155,29 @@ def _coverage_row(one: CompanyReport) -> list:
     ]  # fmt: skip
 
 
-def status_text(result: RunResult, flags: dict[str, int], statuses: dict) -> str:
-    """The plain status page. The first line alone says whether anything is wrong."""
+RUN_WORDS = {
+    GREEN: "The run completed. Nothing in it needs a look",
+    AMBER: "The run completed. Something in it needs a look",
+    RED: "The run did not complete properly",
+}
+
+
+def break_words(open_breaks: int | None) -> str:
+    """Said beside the state of the run, because a run can be green with work left to do."""
+    if open_breaks is None:
+        return "No portfolio day is booked yet"
+    if not open_breaks:
+        return "No open breaks"
+    return f"{open_breaks} open break{'s' if open_breaks > 1 else ''} to clear"
+
+
+def status_text(
+    result: RunResult, flags: dict[str, int], statuses: dict, open_breaks: int | None = None
+) -> str:
+    """The plain status page. The first line says how the run went, the second what is left."""
     colour = result.colour
-    lines = [f"STATUS: {colour.upper()}"]
+    lines = [f"STATUS: {colour.upper()}. {RUN_WORDS[colour]}."]
+    lines.append(f"BREAKS: {break_words(open_breaks)}.")
     if result.source == "sample":
         lines.append(SAMPLE_WARNING)
     lines += [
@@ -193,6 +208,22 @@ def status_text(result: RunResult, flags: dict[str, int], statuses: dict) -> str
     lines += ["", f"Days still red    {len(still_red)}"]
     lines += _sec_lines(result, flags)
     return "\n".join(lines) + "\n"
+
+
+def console_text(result: RunResult, open_breaks: int | None, gap: float) -> str:
+    """What the screen shows on real prices: counts and shares only, never a price or an amount.
+
+    The screen may be read by an AI assistant, and real prices do not belong there. The full status
+    page stays in a file.
+    """
+    amber = sum(day.colour == AMBER for day in result.days)
+    return "\n".join([
+        f"STATUS: {result.colour.upper()}. {RUN_WORDS[result.colour]}.",
+        f"BREAKS: {break_words(open_breaks)}. The desk's P&L is {gap:+.3%} of the book away.",
+        f"Latest full day {result.target}. Days worked on {len(result.days)}, amber {amber},"
+        f" problems {len(result.problems)}, closes corrected {result.price_corrections}.",
+        "Real prices are not shown here. Read status.txt and desk.html in output/.",
+    ])  # fmt: skip
 
 
 def _sec_lines(result: RunResult, flags: dict[str, int]) -> list[str]:

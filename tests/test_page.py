@@ -11,8 +11,11 @@ from test_portfolio import NAMES_HELD, PLAN, go
 
 from market_desk.book_report import write_book
 from market_desk.daily import AMBER, GREEN, RED, RunResult
+from market_desk.errors import DeskError
 from market_desk.page import _chart, write_failed_page, write_page
+from market_desk.report import console_text
 from market_desk.settings import load_companies
+from run_daily import safe_error
 
 LAST = date(2026, 11, 20)
 
@@ -49,6 +52,33 @@ def test_it_loads_nothing_from_the_internet_and_gives_no_rating(page):
     assert not re.search(r"\b(buy|sell|hold|target price|undervalued|outperform)\b", text, re.I)
 
 
+def test_the_run_and_the_open_breaks_are_two_things(page):
+    text = page()
+    with (page.folder / "breaks.csv").open() as file:
+        count = sum(row["status"] == "open" for row in csv.DictReader(file))
+    assert count and "Run: green. The run completed" in text
+    assert f"Breaks: {count} open break" in text and "nothing to do" not in text
+
+
+def test_the_reasons_shown_add_up_to_the_difference_shown(page):
+    part = page().split('id="difference"')[1].split("</table>")[0]
+    rows = [row.split("<td class=n>")[-1].split("<")[0] for row in part.split("<tr>")[2:-1]]
+    total = float(part.split("<b>")[-1].split("<")[0].replace(",", ""))
+    assert len(rows) > 2
+    assert sum(float(row.replace(",", "")) for row in rows) == pytest.approx(total, abs=0.03)
+
+
+def test_the_screen_shows_no_amount_on_real_prices():
+    result = RunResult("r", new_york("2026-11-20T21:00"), "massive", LAST)
+    result.problems.append("ONE close corrected from 123.45 to 543.21")
+    text = console_text(result, 2, -0.000123)
+    assert "2 open breaks to clear" in text and "-0.012%" in text
+    assert not re.search(r"USD|123|543", text)
+    shown = safe_error(DeskError("USD 1,234.56 is left over"), "massive")
+    assert "1,234" not in shown and "is left over" in shown
+    assert "77.7" not in safe_error(ValueError("77.7"), "massive")
+
+
 def test_sample_and_real_pages_cannot_be_confused(page):
     assert "SAMPLE PRICES" in page() and "PRIVATE" not in page()
     real = page(source="massive")
@@ -71,10 +101,10 @@ def test_red_days_stay_and_old_amber_days_go(page):
 
 
 def test_a_run_that_stopped_replaces_a_green_page(page):
-    assert "Green: nothing to do" in page()
+    assert "Run: green. The run completed" in page()
     write_failed_page(page.folder, "sample", "2026-11-20T21:00-0500", "No <key>")
     text = (page.folder / "desk.html").read_text()
-    assert "Red: something is wrong" in text and "No &lt;key&gt;" in text and "Green" not in text
+    assert "Run: red" in text and "No &lt;key&gt;" in text and "green" not in text
 
 
 def test_a_book_that_has_not_opened_says_why(tmp_path):

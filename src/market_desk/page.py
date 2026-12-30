@@ -5,19 +5,19 @@ differ. The page holds prices and results made from them, so with real prices it
 """
 
 import csv
+import re
 from collections import Counter
 from html import escape
 from pathlib import Path
 
 from market_desk.daily import GREEN, RED, RunResult
-from market_desk.report import SAMPLE_WARNING, write_whole
+from market_desk.report import RUN_WORDS, SAMPLE_WARNING, break_words, write_whole
 from market_desk.settings import Company
 from market_desk.statement_checks import CHECKS
 
 HERE = Path(__file__).parent
 CHART_DAYS, ALERT_DAYS, SHOWN = 60, 10, 15
-LOOK = {"green": ("good", "Green: nothing to do"), "amber": ("warning", "Amber: have a look"),
-        "red": ("critical", "Red: something is wrong")}  # fmt: skip
+LOOK = {"green": "good", "amber": "warning", "red": "critical"}
 SHAPES = {"good": '<circle cx="7" cy="7" r="6"/>', "warning": '<path d="M7 1 13.5 13H.5Z"/>',
           "critical": '<path d="M1 1h12v12H1Z"/>'}  # fmt: skip
 VALUATION = {
@@ -42,7 +42,8 @@ def write_page(
         _filings(folder, result.news is not None),
         _valuation(folder, companies),
     ]
-    _write(folder, result.colour, result.source, f"{result.now:%Y-%m-%dT%H:%M%z}", parts)
+    written = f"{result.now:%Y-%m-%dT%H:%M%z}"
+    _write(folder, result.colour, result.source, written, parts, _breaks_line(folder))
 
 
 def write_failed_page(folder: Path, source: str, written: str, detail: str) -> None:
@@ -51,8 +52,30 @@ def write_failed_page(folder: Path, source: str, written: str, detail: str) -> N
     _write(folder, RED, source, written, [text])
 
 
-def _write(folder: Path, colour: str, source: str, written: str, parts: list[str]) -> None:
-    kind, words = LOOK[colour]
+def _state(kind: str, words: str) -> str:
+    """One line with a coloured shape. The words alone must be enough."""
+    shape = f'<svg class="dot {kind}" viewBox="0 0 14 14" aria-hidden="true">{SHAPES[kind]}</svg>'
+    return f'<p class="status">{shape}<span>{words}</span></p>'
+
+
+def _breaks_line(folder: Path) -> str:
+    """The run can be green while the two records still differ, so this has a line of its own."""
+    days = _rows(folder / "daily_pnl.csv")
+    if not days:
+        return _state("warning", f"Breaks: {break_words(None)}")
+    count = sum(row["status"] == "open" for row in _rows(folder / "breaks.csv"))
+    gap = _usd(days[-1]["difference_usd"])
+    return _state(
+        "warning" if count else "good",
+        f"Breaks: {break_words(count)}. On {days[-1]['day']} the desk's P&amp;L differed by"
+        f' USD {gap}. <a href="#difference">See why</a>',
+    )
+
+
+def _write(
+    folder: Path, colour: str, source: str, written: str, parts: list[str], breaks: str = ""
+) -> None:
+    run = _state(LOOK[colour], f"Run: {colour}. {RUN_WORDS[colour]}.")
     warning = "PRIVATE. Made from licensed prices. Do not publish or share this page."
     if source == "sample":
         warning = SAMPLE_WARNING
@@ -68,8 +91,7 @@ def _write(folder: Path, colour: str, source: str, written: str, parts: list[str
 <div class="banner"><b>{escape(warning)}</b></div>
 <div class="banner" id="old" hidden></div>
 <h1>Market control desk</h1>
-<p class="status">
-<svg class="dot {kind}" viewBox="0 0 14 14" aria-hidden="true">{SHAPES[kind]}</svg>{words}</p>
+{run}{breaks}
 <p class="soft">Written {escape(written[:16].replace("T", " "))}, New York time.
 Simulated portfolio, no real money. Built with an AI assistant. Not investment advice.</p>
 <nav><a href="#today">Today</a><a href="#alerts">Alerts</a><a href="#portfolio">Portfolio</a>
@@ -112,6 +134,15 @@ def _tile(label: str, value: str, note: str = "") -> str:
     return f"<div class=tile>{label}<b>{value}</b><span class=soft>{note}</span></div>"
 
 
+def _reason(text: str) -> str:
+    """Safe text, with a link where it names a filing."""
+    return re.sub(
+        r"https://www\.sec\.gov/[\w/.-]+",
+        lambda found: f'<a href="{found[0]}" rel="noreferrer">the filing</a>',
+        escape(text),
+    )
+
+
 def _link(url: str, words: str) -> str:
     if not url.startswith("https://www.sec.gov/"):
         return escape(words)
@@ -142,7 +173,7 @@ def _alerts(result: RunResult, statuses: dict, folder: Path) -> str:
     for day in sorted(statuses, reverse=True):
         colour, _, reasons = statuses[day]
         if colour == RED or (colour != GREEN and day in recent):
-            why = "; ".join(escape(reason) for reason in reasons)
+            why = "; ".join(_reason(reason) for reason in reasons)
             items.append(f"<li><b>{day}, {colour}.</b> {why}</li>")
     prices = f"<ul>{''.join(items)}</ul>" if items else f"<p>None in {ALERT_DAYS} days.</p>"
 
@@ -219,12 +250,40 @@ def _portfolio(folder: Path, waiting: str) -> str:
 <div class="tiles">{tiles}</div>
 <h3>Independent P&amp;L by day, USD</h3>{_chart(shown, "control_usd", "pnl")}
 <h3>Desk less independent, USD</h3>
-<p class="soft">This is what the ten checks have to explain.</p>
 {_chart(shown, "difference_usd", "gap")}
 <details><summary>The same {len(shown)} days as a table</summary>{day_table}</details>
-<h3>Causes on {last["day"]}</h3>{cause_table}
+<h3 id="difference">Why the desk differed on {last["day"]}</h3>{_difference(folder, last)}
+<h3>Causes of the independent P&amp;L on {last["day"]}</h3>{cause_table}
 <h3>Open breaks</h3>{open_table}
 <h3>Score of the checks</h3>{_score(folder)}"""
+
+
+def _difference(folder: Path, last: dict) -> str:
+    """Every step from no difference to the total, in dollars and cents so that it adds up."""
+    steps = [row for row in _rows(folder / "differences.csv") if row["day"] == last["day"]]
+    if not steps:
+        return "<p>The book opened on this day, so both sides are the same.</p>"
+
+    def cents(text: str) -> str:
+        return f"{float(text):+,.2f}" if float(text) else "0.00"
+
+    rows = [
+        [escape(row["state"]), escape(row["reason"]), escape(row["item"]),
+         *(cents(row[name]) if row["state"] not in ("one day only", "left over") else ""
+           for name in ("effect_day_before_usd", "effect_usd")),
+         cents(row["part_of_difference_usd"])]
+        for row in steps
+    ]  # fmt: skip
+    total = f"<b>{cents(last['difference_usd'])}</b>"
+    rows.append(["<b>Total</b>", "Desk less independent", "", "", "", total])
+    table = _table(
+        ["", "Reason", "Item", "Day before", "Now", "Change"],
+        rows,
+        {3, 4, 5},
+    )
+    return f"""<p class="soft">In USD. Plus: the desk shows too much. A difference counts on the day it appears, and
+counts the other way on the day it goes. So a day can differ a lot with few breaks still
+open.</p>{table}"""
 
 
 def _score(folder: Path) -> str:

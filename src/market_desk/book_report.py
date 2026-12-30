@@ -1,11 +1,14 @@
 """Writes what a person reads about the portfolio: one part of the status page, and four tables."""
 
+from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from market_desk.book import CAUSES, CONTROL, DESK, Ledger
 from market_desk.breaks import NAMES
 from market_desk.planting import AnswerKey
 from market_desk.portfolio import OFFICIAL, TRIAL_NAME, BookResult, known_books
+from market_desk.reconcile import Step, day_difference, explain
 from market_desk.report import write_table
 from market_desk.score import FALSE_ALARM, breaks, mark, scorecard
 from market_desk.store import Store
@@ -20,8 +23,17 @@ CAUSE_NAMES = {
 SHOWN_BREAKS = 10
 
 
-def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -> list[str]:
-    """Write the tables of the current count. Return its lines for the status page."""
+@dataclass(frozen=True)
+class BookSummary:
+    """What the status file says about the portfolio. gap is a share of the independent value."""
+
+    lines: list[str]
+    open_breaks: int | None = None  # None when no day is booked
+    gap: float = 0.0
+
+
+def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -> BookSummary:
+    """Write the tables of the current count, and sum up its last day."""
     base = result.name.removesuffix(TRIAL_NAME)
     counts = [
         (kind, Ledger(store, name))
@@ -31,7 +43,7 @@ def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -
     ledger = Ledger(store, result.name)
     days = ledger.days()
     if not days:
-        return ["", "PORTFOLIO", f"  {result.waiting}"]
+        return BookSummary(["", "PORTFOLIO", f"  {result.waiting}"])
     _write_days(folder, counts)
     _write_positions(folder, ledger, days[-1][0])
     all_breaks = breaks(ledger)
@@ -46,8 +58,12 @@ def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -
         ],
     )  # fmt: skip
     _write_scorecard(folder, counts, key)
+    steps = _write_differences(folder, ledger, [row[0] for row in days])
     totals = _totals(ledger, key, days)
-    return _status(ledger, days, result, [b for b in all_breaks if b.open], totals)
+    still_open = [b for b in all_breaks if b.open]
+    lines = _status(ledger, days, result, still_open, totals, steps)
+    gap = day_difference(ledger, days[-1][0]) / days[-1][2]
+    return BookSummary(lines, len(still_open), gap)
 
 
 def _day_totals(ledger: Ledger, side: str, day: str) -> dict[str, float]:
@@ -74,6 +90,24 @@ def _write_days(folder: Path, counts: list[tuple[str, Ledger]]) -> None:
          *(f"control_{cause}_usd" for cause in CAUSES), "desk_value_usd", "control_value_usd"],
         rows,
     )  # fmt: skip
+
+
+def _write_differences(folder: Path, ledger: Ledger, days: list[str]) -> list[Step]:
+    """Every day's difference, step by step. Return the steps of the last day."""
+    rows, steps = [], []
+    for day_before, day in pairwise(days):
+        steps = explain(ledger, day, day_before)
+        rows += [
+            [day, s.state, s.name, s.item, f"{s.before:.2f}", f"{s.after:.2f}", f"{s.usd:.2f}"]
+            for s in steps
+        ]
+    write_table(
+        folder / "differences.csv",
+        ["day", "state", "reason", "item", "effect_day_before_usd", "effect_usd",
+         "part_of_difference_usd"],
+        rows,
+    )  # fmt: skip
+    return steps
 
 
 def _write_positions(folder: Path, ledger: Ledger, day: str) -> None:
@@ -117,7 +151,13 @@ def _totals(ledger: Ledger, key: AnswerKey, days: list) -> dict:
     }
 
 
-def _status(ledger: Ledger, days: list, result: BookResult, still_open: list, totals: dict):
+def _words(step: Step) -> str:
+    return " ".join(filter(None, [f"{step.state}:", step.name, step.item]))[:52]
+
+
+def _status(
+    ledger: Ledger, days: list, result: BookResult, still_open: list, totals: dict, steps: list
+) -> list[str]:
     day = days[-1][0]
     control, desk = (_day_totals(ledger, side, day) for side in (CONTROL, DESK))
     counts = "OFFICIAL" if result.kind == OFFICIAL else "TRIAL. Nothing here counts"
@@ -139,6 +179,7 @@ def _status(ledger: Ledger, days: list, result: BookResult, still_open: list, to
         f"  {day}   desk reports {desk['reported']:>12,.2f}",
         f"               independent  {control['total']:>12,.2f}",
         f"               difference   {desk['reported'] - control['total']:>12,.2f}",
+        *(f"    {_words(step):52} {round(step.usd, 2) + 0:>12,.2f}" for step in steps),
         "  Independent P&L by cause",
         *(f"    {CAUSE_NAMES[cause]:28} {control[cause]:>12,.2f}" for cause in CAUSES),
     ]

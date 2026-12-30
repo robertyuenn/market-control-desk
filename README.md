@@ -34,14 +34,18 @@ again on the same day and nothing changes. `./demo.sh --no-sec` leaves the SEC p
    marked "caught up", apart from days done on schedule.
 3. Looks again at the last five sessions. A changed price is kept as a correction next to the old
    one. The database refuses to change or delete a row.
-4. Asks the SEC for new filings and loads the numbers of companies that have a new report.
+4. Asks the SEC for new filings and loads the numbers of companies that have a new report. An 8-K of
+   a held company that may mean a split or spin-off turns that day amber.
 5. Checks the statements.
 6. Books the day for the simulated portfolio twice, in an independent record and in a front-office
    record with planted errors. Compares the two and lists every difference as a break.
 7. Writes its results in `output/`.
 
 Each day is green, amber (look at it) or red (failed; it is tried again next time). If a run fails,
-`status.txt` starts with `STATUS: RED` and the exit code is 1.
+`status.txt` starts with `STATUS: RED` and the exit code is 1. The second line counts the open breaks:
+a run can be green while the two records still differ.
+
+On real prices the screen shows counts and percentages only. The amounts are in the files.
 
 | File | What it holds |
 |---|---|
@@ -53,6 +57,7 @@ Each day is green, amber (look at it) or red (failed; it is tried again next tim
 | `daily_pnl.csv` | Each day's P&L on both sides, and its causes |
 | `positions.csv` | Shares and closes on both sides on the last day |
 | `breaks.csv` | Every difference found, its age and its size in USD |
+| `differences.csv` | Each day's difference between the two records, step by step, adding up to the total |
 | `scorecard.csv` | Planted errors found and missed, days on schedule and caught up apart |
 
 [docs/coverage.csv](docs/coverage.csv) is a copy from 30 December 2026.
@@ -98,12 +103,18 @@ the checks.** They show that the parts fit together, not how the checks would do
   all but one of them caught up afterwards. The official count has not started. Results made from real
   prices stay out of this repository.
 - **Only one real price source is held.** The second close is that same price with small invented
-  differences. So the 0.2% limit for closes has not been tested against real differences.
+  differences. **So the 0.2% limit for closes is proposed and not validated against a second real source**, and
+  the false alarms counted say nothing about how often two real sources differ.
 - **Massive's close is not always the official closing price.** It says so itself.
 - The portfolio has shares only: no options, currencies, interest, tax or settlement dates. The
   provider has no spin-offs, so they come from a list kept by hand, `config/events.csv`. One that is
   not on the list stops the day only if the provider calls it an odd split. If the provider lists
   nothing, it shows as a loss. If it came with a reverse split, it can even look like a normal day.
+- **An alert for missed splits and spin-offs catches some, not all.** The day turns amber when a held
+  company files an 8-K with item 2.01 or 3.03. In 2025 and 2026 that gave 4 alerts for nothing on 25
+  shares. It would have caught Honeywell's event of June 2026, which the provider left out. It would
+  not have caught Honeywell's spin-off of October 2025, which came with item 8.01 only; that one was
+  stopped by its odd split ratio. An event with neither sign still passes unseen.
 - **Operating income is the weakest figure.** Companies use its tag for different things. Honeywell
   put segment profit there, so the figure is left out for that company. Others may differ too.
 - A flag is a question, not proof of an error. A pass means the tagged numbers agree with each
@@ -137,7 +148,8 @@ the checks.** They show that the parts fit together, not how the checks would do
 | `src/market_desk/breaks.py` | The ten checks that compare the two records |
 | `src/market_desk/report.py`, `book_report.py` | The status page and tables |
 | `src/market_desk/page.py`, `page.css`, `page.js` | The local web page |
-| `run_compare_closes.py` | Compares official closes, typed in by hand, with the provider's |
+| `run_compare_closes.py` | Optional. Compares official closes, if somebody types some in, with the provider's |
+| `src/market_desk/reconcile.py` | Explains the difference of one day, line by line |
 | `run_measure.py` | Measures the ten checks on many invented markets |
 | `config/` | Companies, tags, limits, portfolio and rules |
 | `docs/schedule.md` | How to run it every day. Nothing is installed for you |

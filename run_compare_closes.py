@@ -1,5 +1,7 @@
 """Compares closes that a person copied from the exchanges with the closes the desk holds.
 
+Optional: nothing waits for it.
+
     .venv/bin/python run_compare_closes.py
 
 Fill in data/massive/official_closes.csv first, with the header ticker,day,close. It prints counts
