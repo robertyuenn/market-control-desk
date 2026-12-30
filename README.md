@@ -185,4 +185,4 @@ The desk also flagged Crown Castle's low operating cash flow. The reason is in
 | `src/market_desk/month_end.py`, `month_pdf.py`, `run_month_end.py` | The month-end report |
 | `run_measure.py` | Measures the ten checks on many invented markets |
 | `config/` | Companies, tags, limits, portfolio and rules |
-| `docs/schedule.md` | How to run it every day. Nothing is installed for you |
+| `docs/schedule.md` | The daily job on the owner's computer, and how to install one. Nothing is installed for you |

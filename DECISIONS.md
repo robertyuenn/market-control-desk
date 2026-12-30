@@ -96,7 +96,8 @@ Values are in [settings.toml](config/settings.toml). All are proposed.
 | The database is append-only, and a changed value becomes a new version | History is never changed silently | Applied |
 | A day is "on schedule" only if done before the next market open | Later stages count on-time and late days apart | Proposed |
 | Red days are tried again on every run | A failure should not become a silent gap | Applied |
-| Nothing starts by itself | Only the owner may install the schedule. See [schedule.md](docs/schedule.md) | Applied |
+| Nothing starts by itself in a fresh copy | Only the owner may allow a schedule. See [schedule.md](docs/schedule.md) | Applied |
+| One daily job on the owner's computer, from a separate live copy at a fixed commit | Work in the development folder cannot change or break the count | **Approved** on 30 December 2026 |
 
 ## Portfolio (stage 2)
 
