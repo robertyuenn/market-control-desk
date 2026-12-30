@@ -135,6 +135,9 @@ class MassiveSource:
     HOME = "https://api.massive.com"
     GAP = 12.5  # seconds between calls: just under five a minute
     PAGES = 50
+    # "Attempted to request today's data before end of day" was seen on 29 December 2026.
+    # "Your plan doesn't include this data timeframe" is in the documentation.
+    ABOUT_TIME = ("before end of day", "data timeframe")
 
     def __init__(
         self,
@@ -184,7 +187,9 @@ class MassiveSource:
         try:
             reply = self._call(address)
         except SourceBlocked as error:
-            if error.code != 403:
+            # A 403 can mean three things; the message and the date tell them apart.
+            about_time = any(words in error.said.lower() for words in self.ABOUT_TIME)
+            if error.code != 403 or not about_time:
                 raise
             if day >= self._today() - timedelta(days=4):
                 raise NotReady(f"Massive has not released {day} to the free plan yet.") from None

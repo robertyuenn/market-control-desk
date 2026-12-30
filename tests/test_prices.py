@@ -23,7 +23,7 @@ def market(day, **closes):
 
 
 class Web:
-    """Gives the prepared answers in turn. A number stands for a refusal with that HTTP code."""
+    """Gives the prepared answers in turn. A number, or a number and words, is a refusal."""
 
     def __init__(self, *answers):
         self.answers, self.asked, self.waits, self.time = list(answers), [], [], 0.0
@@ -31,8 +31,9 @@ class Web:
     def get(self, url, headers):
         self.asked.append((url, headers))
         answer = self.answers.pop(0)
-        if isinstance(answer, int):
-            raise SourceBlocked(f"refused (HTTP {answer}).", answer)
+        if not isinstance(answer, dict):
+            code, said = answer if isinstance(answer, tuple) else (answer, "")
+            raise SourceBlocked(f"refused (HTTP {code}).", code, said)
         return json.dumps(answer).encode()
 
     def wait(self, seconds):
@@ -71,7 +72,13 @@ def test_split_adjusted_prices_are_refused():
         Web({**market(FIRST, ONE=10.5), "adjusted": True}).source().bars(["ONE"], [FIRST])
 
 
-@pytest.mark.parametrize("answer", [403, {"status": "OK", "adjusted": False, "resultsCount": 0}])
+TOO_EARLY = (403, "Attempted to request today's data before end of day. Please upgrade your plan")
+OUTSIDE = (403, "Your plan doesn't include this data timeframe.")
+
+
+@pytest.mark.parametrize(
+    "answer", [TOO_EARLY, OUTSIDE, {"status": "OK", "adjusted": False, "resultsCount": 0}]
+)
 def test_the_newest_day_may_not_be_ready(answer):
     with pytest.raises(NotReady):
         Web(answer).source().bars(["ONE"], [LAST])
@@ -79,8 +86,14 @@ def test_the_newest_day_may_not_be_ready(answer):
 
 def test_a_day_outside_the_plan_is_not_called_not_ready():
     with pytest.raises(DeskError, match="older than the free plan") as caught:
-        Web(403).source(date(2028, 12, 20)).bars(["ONE"], [LAST])
+        Web(OUTSIDE).source(date(2028, 12, 20)).bars(["ONE"], [LAST])
     assert not isinstance(caught.value, NotReady)
+
+
+def test_a_refusal_for_another_reason_is_not_taken_for_not_ready():
+    for answer in (403, (403, "Unknown API key")):
+        with pytest.raises(SourceBlocked):
+            Web(answer).source().bars(["ONE"], [LAST])
 
 
 def test_the_limit_is_waited_out_once():

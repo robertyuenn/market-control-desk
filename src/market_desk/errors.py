@@ -14,9 +14,10 @@ class DeskError(RuntimeError):
 class SourceBlocked(DeskError):
     """The source refused us. We stop; we never pretend to be somebody else to get in."""
 
-    def __init__(self, message: str, code: int = 0):
+    def __init__(self, message: str, code: int = 0, said: str = ""):
         super().__init__(message)
         self.code = code  # the HTTP answer, or 0
+        self.said = said  # the source's own words, if it gave any
 
 
 class NotReady(DeskError):
