@@ -12,7 +12,7 @@ from market_desk.report import CompanyReport, status_text, write_tables
 from market_desk.sec_client import SecClient
 from market_desk.settings import load_concepts
 
-EVENING = new_york("2026-12-16T19:00")
+EVENING = new_york("2026-12-16T21:00")
 
 
 def whole_day(folder, get):

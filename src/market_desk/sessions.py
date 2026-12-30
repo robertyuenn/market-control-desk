@@ -85,11 +85,9 @@ def next_open(day: date) -> datetime:
     return datetime.combine(day, OPEN, NEW_YORK)
 
 
-def last_ready(now: datetime, ready_minutes: int) -> date:
-    """The latest trading day whose closing prices should be final by now."""
+def last_ready(now: datetime, ready: time) -> date:
+    """The latest trading day whose closing prices should be out by now."""
     day = now.astimezone(NEW_YORK).date()
-    while not is_session(day) or now < datetime.combine(day, close_time(day), NEW_YORK) + timedelta(
-        minutes=ready_minutes
-    ):
+    while not is_session(day) or now < datetime.combine(day, ready, NEW_YORK):
         day -= ONE_DAY
     return day

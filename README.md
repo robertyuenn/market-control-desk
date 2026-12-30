@@ -5,8 +5,9 @@ chose, checks them, and says plainly when something is missing, late or odd.
 
 **Read this first**
 
-- **This is stage 1 of 3.** It collects and checks data. The simulated portfolio, its P&L and the
-  company research do not exist yet. When they come, no real money will be involved.
+- **The portfolio is simulated.** No real money. Its amounts and trades are invented.
+- **This is stage 2 of 3.** The company research does not exist yet. The official count of planted
+  errors has not started.
 - **The prices in the demo are invented** and marked SAMPLE. The figures from SEC filings are real.
 - **It was built with an AI assistant**, which wrote most of the code and documents. The daily
   numbers themselves use no AI: every figure comes from a filing or from arithmetic you can read.
@@ -15,14 +16,15 @@ chose, checks them, and says plainly when something is missing, late or odd.
 
 ## Try it
 
-You need Python 3.14 and an internet connection. No key and no account.
+You need an internet connection, but no key and no account. Tested with Python 3.14.5 on macOS
+only.
 
 ```bash
 ./demo.sh
 ```
 
 The first run takes a minute or two, because it reads 105 companies from `data.sec.gov`. Run it
-again and nothing changes. `./demo.sh --no-sec` leaves the SEC part out.
+again on the same day and nothing changes. `./demo.sh --no-sec` leaves the SEC part out.
 
 ## What one run does
 
@@ -32,7 +34,10 @@ again and nothing changes. `./demo.sh --no-sec` leaves the SEC part out.
 3. Looks again at the last five sessions. A changed price is kept as a correction next to the old
    one. The database refuses to change or delete a row.
 4. Asks the SEC for new filings and loads the numbers of companies that have a new report.
-5. Checks the statements and writes four files in `output/`.
+5. Checks the statements.
+6. Books the day for the simulated portfolio twice, in an independent record and in a front-office
+   record with planted errors. Compares the two and lists every difference as a break.
+7. Writes its results in `output/`.
 
 Each day is green, amber (look at it) or red (failed; it is tried again next time). If a run fails,
 `status.txt` starts with `STATUS: RED` and the exit code is 1.
@@ -43,6 +48,10 @@ Each day is green, amber (look at it) or red (failed; it is tried again next tim
 | `figures.csv` | Each figure with its SEC tag, filing number, filing date and link |
 | `checks.csv` | Every check that raised a flag or could not be done, with the reason |
 | `coverage.csv` | One line per company: found, worked out, missing, flagged |
+| `daily_pnl.csv` | Each day's P&L on both sides, and its causes |
+| `positions.csv` | Shares and closes on both sides on the last day |
+| `breaks.csv` | Every difference found, its age and its size in USD |
+| `scorecard.csv` | Planted errors found and missed, days on schedule and caught up apart |
 
 [docs/coverage.csv](docs/coverage.csv) is a copy from 30 December 2026.
 
@@ -54,18 +63,40 @@ Each day is green, amber (look at it) or red (failed; it is tried again next tim
   quarter is the year less nine months. If the basis changed in between, the quarter stays missing.
 - When no rule fits, the answer is "missing" with a reason. It is never a guess.
 
+## How the portfolio is controlled
+
+Two records are kept of the same 25 shares. The **independent record** uses the provider's closes. The
+**front office's record** starts as a copy, with small honest price differences. Then errors are
+planted at random: a trade left out or booked twice, a wrong quantity or price, a stale or wrong
+close, a wrong dividend, a missed split, an amount typed into the P&L. After some days the desk puts
+the error right.
+
+Daily P&L = price moves + new trades + dividends - fees + corrections of earlier days. Opening value
+plus P&L must equal closing value on both sides, or the run stops.
+
+Ten checks compare the records. They never see what was planted: the answer key is a separate file,
+used only to keep the score. On 300 invented markets the checks found 87% to 100% of the errors,
+depending on the check. **These numbers are high because one author wrote the data, the errors and
+the checks.** They show that the parts fit together, not how the checks would do on a real desk. See
+[detection-results.md](docs/detection-results.md).
+
 ## What was checked
 
 - 51 numbers from 15 companies were read from company documents and compared: all agree. 33 of them
   come from the filings of 8 companies. The other 18 come from company releases, 8 of those only
   from search extracts, which is weaker. See [hand-check.csv](docs/hand-check.csv) and
   `run_hand_check.py`.
+- Every P&L line of the demo's independent record was worked out again by a separate script that shares
+  no code with the project: 1,525 lines, no difference.
 - The tests need no network: `.venv/bin/python -m pytest` and `.venv/bin/ruff check .`
 
 ## Limits
 
-- **Real prices have never been loaded.** The Alpaca reader was written from its documentation and
-  tested on made-up replies only.
+- **Real prices have never been loaded.** The reader for Massive was written from its documentation
+  and tested on made-up replies only.
+- **Massive's close is not always the official closing price.** It says so itself.
+- The portfolio has shares only: no options, currencies, interest, tax or settlement dates. The
+  provider's lists of splits and dividends do not name spin-offs, so one would show as a loss.
 - **Operating income is the weakest figure.** Companies use its tag for different things. Honeywell
   put segment profit there, so the figure is left out for that company. Others may differ too.
 - A flag is a question, not proof of an error. A pass means the tagged numbers agree with each
@@ -87,12 +118,17 @@ Each day is green, amber (look at it) or red (failed; it is tried again next tim
 |---|---|
 | `run_daily.py` | One run, start to finish |
 | `src/market_desk/sessions.py` | Trading days, holidays, early closes |
-| `src/market_desk/prices.py` | Price sources: sample and Alpaca |
+| `src/market_desk/prices.py` | Price sources: sample and Massive |
 | `src/market_desk/daily.py` | Which days to do, and their colour |
 | `src/market_desk/store.py` | The append-only database |
 | `src/market_desk/sec_client.py`, `sec_load.py` | Reading the SEC politely, and only what changed |
 | `src/market_desk/figures.py` | Choosing tags and working out quarters |
-| `src/market_desk/statement_checks.py` | The eleven checks |
-| `src/market_desk/report.py` | The status page and tables |
-| `config/` | Companies, tags and limits |
+| `src/market_desk/statement_checks.py` | The twelve checks on company reports |
+| `src/market_desk/portfolio.py` | The portfolio, day by day, and the count it belongs to |
+| `src/market_desk/book.py` | Bookings, positions and P&L |
+| `src/market_desk/planting.py`, `score.py` | Planted errors and their key; the score |
+| `src/market_desk/breaks.py` | The ten checks that compare the two records |
+| `src/market_desk/report.py`, `book_report.py` | The status page and tables |
+| `run_measure.py` | Measures the ten checks on many invented markets |
+| `config/` | Companies, tags, limits, portfolio and rules |
 | `docs/schedule.md` | How to run it every day. Nothing is installed for you |

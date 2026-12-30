@@ -4,10 +4,11 @@ Running it again changes nothing if nothing changed outside. A day turns red whe
 missing or wrong, or when the SEC part failed on that run. Red days are tried again next time.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
-from market_desk.errors import DeskError, require_number
+from market_desk.errors import DeskError, NotReady, require_number
 from market_desk.prices import Bar, PriceSource
 from market_desk.sec_client import SecClient
 from market_desk.sec_load import SecNews, refresh
@@ -41,12 +42,14 @@ class RunResult:
     price_corrections: int = 0
     news: SecNews | None = None
     unfinished: list[str] = field(default_factory=list)
+    not_ready: str = ""  # the newest day is not out yet, and there is still time
 
     @property
     def colour(self) -> str:
         if self.problems or any(day.colour == RED for day in self.days):
             return RED
-        return AMBER if any(day.colour == AMBER for day in self.days) else GREEN
+        amber = self.not_ready or any(day.colour == AMBER for day in self.days)
+        return AMBER if amber else GREEN
 
 
 class DailyRun:
@@ -61,9 +64,11 @@ class DailyRun:
         now: datetime,
         sec: SecClient | None = None,
         tags: set[str] | None = None,
+        say: Callable[[str], None] = lambda text: None,
     ):
         self.store, self.source, self.companies = store, source, companies
         self.settings, self.now, self.sec, self.tags = settings, now, sec, tags or set()
+        self.say = say
         self.symbols = [company.ticker for company in companies]
         self.run = f"{now.astimezone(NEW_YORK):%Y%m%d-%H%M%S}"
         self.bad: dict[date, list[str]] = {}
@@ -71,7 +76,7 @@ class DailyRun:
     def go(self) -> RunResult:
         """Do the whole run. Data errors end up in the result, not as a crash."""
         prices = self.settings["prices"]
-        target = last_ready(self.now, prices["ready_minutes"])
+        target = last_ready(self.now, prices["ready_time"])
         result = RunResult(self.run, self.now, self.source.name, target)
         result.unfinished = self.store.unfinished_runs()
         self._log("start", f"source {self.source.name}, target {target}")
@@ -79,7 +84,9 @@ class DailyRun:
         if self.sec:
             self._sec(result)
         held = self.store.day_statuses()
-        every = sessions(prices["start"], target)
+        start = str(max(prices["start"], self.source.earliest()))
+        self.start = date.fromisoformat(self.store.remember("first_day", start))
+        every = sessions(self.start, target)
         pending = [day for day in every if held.get(str(day), (RED,))[0] == RED]
         window = every[-prices["recheck_sessions"] :]
         self._prices(result, pending, sorted({*pending, *window}))
@@ -107,24 +114,46 @@ class DailyRun:
     # --- prices ---
 
     def _prices(self, result: RunResult, pending: list[date], wanted: list[date]) -> None:
+        """Work through the days in small batches. What is done stays done if the run stops."""
         if not wanted:
             return
-        first, last = wanted[0], wanted[-1]
+        size = self.source.batch_days
+        batches = [wanted[at : at + size] for at in range(0, len(wanted), size)]
         try:
-            bars = self.source.bars(self.symbols, first, last)
-            actions = self.source.actions(self.symbols, first, last)
+            self._save_actions(wanted[0], wanted[-1])
+            for number, days in enumerate(batches, 1):
+                mine = [day for day in pending if day in days]
+                try:
+                    bars = self.source.bars(self.symbols, days)
+                except NotReady as error:
+                    if days[-1] != result.target or self.now >= next_open(result.target):
+                        raise
+                    result.not_ready = str(error)
+                    self._log("not ready", str(error))
+                    mine = [day for day in mine if day != result.target]
+                    days = [day for day in days if day != result.target]
+                    bars = self.source.bars(self.symbols, days) if days else []
+                self._save_bars(result, bars, set(days))
+                self._judge_all(result, mine)
+                self.store.commit()
+                if len(batches) > 1:
+                    self.say(f"prices to {wanted[min(number * size, len(wanted)) - 1]}")
         except DeskError as error:
             result.problems.append(f"Prices: {error}")
             self._log("problem", f"Prices: {error}")
+            done = {day.day for day in result.days}
             for day in pending:
-                self._finish(result, day, [f"prices not received: {error}"], [])
-            return
-        for action in actions:
-            if action.amount > 0:
-                self.store.save_action(
-                    action.symbol, str(action.day), action.kind, action.amount, self.run
-                )
-        self._save_bars(result, bars, set(wanted))
+                if day not in done:
+                    self._finish(result, day, [f"prices not received: {error}"], [])
+
+    def _save_actions(self, first: date, last: date) -> None:
+        """Splits and dividends, from some weeks back, because some are reported late."""
+        first = max(self.start, first - timedelta(days=self.settings["prices"]["action_days"]))
+        for action in self.source.actions(self.symbols, first, last):
+            amount = require_number(action.amount, f"{action.symbol} {action.kind}", positive=True)
+            self.store.save_action(action.symbol, str(action.day), action.kind, amount, self.run)
+
+    def _judge_all(self, result: RunResult, pending: list[date]) -> None:
         if not pending:
             return
         before = self.store.last_prices_before(str(pending[0]))

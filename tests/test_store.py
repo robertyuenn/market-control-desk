@@ -48,5 +48,5 @@ def test_dropping_a_tag_from_the_rules_is_not_a_correction(tmp_path):
 
 def test_sample_and_real_prices_can_never_share_a_file(tmp_path):
     open_store(tmp_path, "sample").close()
-    with pytest.raises(DeskError, match="cannot also take 'alpaca'"):
-        open_store(tmp_path, "alpaca")
+    with pytest.raises(DeskError, match="cannot also take 'massive'"):
+        open_store(tmp_path, "massive")

@@ -113,3 +113,18 @@ def test_a_new_tag_is_flagged_once():
     facts = year_of(first=2024) + year_of(other)
     flags = [one for one in answers(facts, "tag_change") if one.status == "flag"]
     assert [str(one.end) for one in flags] == ["2025-03-31"]
+
+
+def test_one_quarter_of_cash_flow_is_something_to_explain_for_the_deep_names():
+    tag = "NetCashProvidedByUsedInOperatingActivities"
+    facts = [
+        *year_of(tag, 2024, (700, 700, 714, 700), printed=False),
+        *year_of(tag, 2025, (720, 710, 56, 700), printed=False),
+    ]
+    checks = StatementChecks(
+        "ONE", filings(facts), load_settings()["checks"], date(2023, 1, 1), deep=True
+    )
+    found = [one for one in checks.run(date(2026, 1, 15)) if one.check == "to_explain"]
+    assert [one.status for one in found] == ["pass", "pass", "flag", "pass"]
+    assert "56m against 714m a year earlier (-92%)" in found[2].detail
+    assert answers(facts, "to_explain") == []

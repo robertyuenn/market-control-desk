@@ -6,11 +6,12 @@ import pytest
 from helpers import ONE, TWO, new_york, open_store, settings
 
 from market_desk.daily import DailyRun
+from market_desk.errors import DeskError
 from market_desk.prices import Bar, SampleSource
 from market_desk.report import status_text
 
 COMPANIES = [ONE, TWO]
-EVENING = "2026-12-{:02}T19:00"
+EVENING = "2026-12-{:02}T21:00"
 
 
 def run(store, source, when, companies=COMPANIES):
@@ -141,3 +142,41 @@ def test_a_run_that_died_is_reported_by_the_next_one(tmp_path):
     store.log("dead-run", "", "start")
     assert run(store, SampleSource(), EVENING.format(16)).unfinished == ["dead-run"]
     assert run(store, SampleSource(), EVENING.format(16)).unfinished == []
+
+
+def test_a_day_that_is_not_out_yet_waits_and_then_turns_red(tmp_path):
+    store, late = open_store(tmp_path), SampleSource(late=date(2026, 12, 16))
+    result = run(store, late, EVENING.format(16))
+    assert (result.colour, bool(result.not_ready)) == ("amber", True)
+    assert "2026-12-16" not in colours(store) and colours(store)["2026-12-15"] == "green"
+    assert "NOT READY YET" in status_text(result, {}, store.day_statuses())
+    assert run(store, late, "2026-12-17T10:00").colour == "red"  # the market has opened again
+    assert run(store, SampleSource(), EVENING.format(17)).colour == "green"
+    assert colours(store)["2026-12-16"] == "green"
+
+
+def test_a_long_first_load_keeps_what_it_has(tmp_path):
+    """Five days at a time: if the source fails half way, the next run goes on from there."""
+    store, source, asked = open_store(tmp_path), SampleSource(batch_days=5), []
+    real = source.bars
+
+    def bars(symbols, days):
+        asked.append(days)
+        if len(asked) == 2:
+            raise DeskError("the line went dead.")
+        return real(symbols, days)
+
+    source.bars = bars
+    assert run(store, source, EVENING.format(16)).colour == "red"
+    assert list(colours(store).values()).count("green") == 5
+    asked.append([])
+    assert run(store, source, EVENING.format(16)).colour == "green"
+    assert asked[3][0] == date(2026, 12, 8)  # not from the start again
+
+
+def test_the_first_day_stays_the_same_when_the_plan_moves_on(tmp_path):
+    store, source = open_store(tmp_path), SampleSource()
+    run(store, source, EVENING.format(16))
+    source.earliest = lambda: date(2026, 12, 10)
+    result = run(store, source, EVENING.format(17))
+    assert (result.colour, len(result.days)) == ("green", 1)

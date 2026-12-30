@@ -27,22 +27,41 @@ TABLES = {
     "correction": "id INTEGER PRIMARY KEY, kind TEXT, item TEXT, old REAL, new REAL, run TEXT",
     "day_status": "id INTEGER PRIMARY KEY, day TEXT, colour TEXT, timing TEXT, reasons TEXT,"
     " run TEXT",
+    # the simulated portfolio; side is "control" (independent record) or "desk" (front office)
+    "book": "name TEXT PRIMARY KEY, opened TEXT, kind TEXT, version INTEGER, run TEXT",
+    "booking": "id INTEGER PRIMARY KEY, book TEXT, side TEXT, day TEXT, kind TEXT, ref TEXT,"
+    " symbol TEXT, quantity REAL, price REAL, cash REAL, fee REAL, belongs_to TEXT, run TEXT",
+    "line": "book TEXT, side TEXT, day TEXT, symbol TEXT, quantity REAL, mark REAL, price_pnl REAL,"
+    " trade_pnl REAL, dividend_pnl REAL, fee_pnl REAL, correction_pnl REAL, total REAL,"
+    " reported REAL, run TEXT, PRIMARY KEY (book, side, day, symbol)",
+    "finding": "book TEXT, day TEXT, number INTEGER, item TEXT, symbol TEXT, front REAL, back REAL,"
+    " effect REAL, run TEXT, PRIMARY KEY (book, day, number, item)",
+    "book_day": "book TEXT, day TEXT, timing TEXT, control_value REAL, desk_value REAL,"
+    " run TEXT, PRIMARY KEY (book, day)",
 }
+HASHED = ("price", "action", "filing", "fact", "correction", "day_status", "book", "booking",
+          "line", "finding", "book_day")  # fmt: skip
+
+
+def open_append_only(path: Path, tables: dict[str, str]) -> sqlite3.Connection:
+    """Open or create a database that refuses every change to a row it holds."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    for table, columns in tables.items():
+        db.execute(f"CREATE TABLE IF NOT EXISTS {table} ({columns})")
+        for action in ("UPDATE", "DELETE"):
+            db.execute(
+                f"CREATE TRIGGER IF NOT EXISTS {table}_no_{action} BEFORE {action} ON {table}"
+                " BEGIN SELECT RAISE(ABORT, 'history is never changed'); END"
+            )
+    return db
 
 
 class Store:
     """Opens (or creates) the database. One file belongs to one price source for ever."""
 
     def __init__(self, path: Path, source: str):
-        path.parent.mkdir(parents=True, exist_ok=True)
-        self.db = sqlite3.connect(path)
-        for table, columns in TABLES.items():
-            self.db.execute(f"CREATE TABLE IF NOT EXISTS {table} ({columns})")
-            for action in ("UPDATE", "DELETE"):
-                self.db.execute(
-                    f"CREATE TRIGGER IF NOT EXISTS {table}_no_{action} BEFORE {action} ON {table}"
-                    " BEGIN SELECT RAISE(ABORT, 'history is never changed'); END"
-                )
+        self.db = open_append_only(path, TABLES)
         held = self.db.execute("SELECT value FROM setup WHERE name = 'source'").fetchone()
         if held is None:
             self.db.execute("INSERT INTO setup VALUES ('source', ?)", (source,))
@@ -52,6 +71,12 @@ class Store:
 
     def close(self) -> None:
         self.db.close()
+
+    def remember(self, name: str, value: str) -> str:
+        """Keep a value for ever the first time it is given. Return the one that is kept."""
+        self.db.execute("INSERT OR IGNORE INTO setup VALUES (?, ?)", (name, value))
+        row = self.db.execute("SELECT value FROM setup WHERE name = ?", (name,)).fetchone()
+        return row[0]
 
     def log(self, run: str, at: str, event: str, detail: str = "") -> None:
         """Add one line to the run log at once, so that a crash still leaves a trace."""
@@ -226,13 +251,16 @@ class Store:
     def commit(self) -> None:
         self.db.commit()
 
+    def rollback(self) -> None:
+        self.db.rollback()
+
     def fingerprint(self) -> str:
         """One short code for all data held, leaving out run names and times.
 
         Two runs that end with the same data give the same code.
         """
         digest = hashlib.sha256()
-        for table in ("price", "action", "filing", "fact", "correction", "day_status"):
+        for table in HASHED:
             names = [row[1] for row in self.db.execute(f"PRAGMA table_info({table})")]
             wanted = ", ".join(name for name in names if name not in ("run", "id"))
             for row in self.db.execute(f"SELECT {wanted} FROM {table} ORDER BY {wanted}"):

@@ -1,7 +1,7 @@
 """Run the desk once. Safe to run at any time and as often as you like.
 
     .venv/bin/python run_daily.py --source sample     invented prices, no key needed
-    .venv/bin/python run_daily.py --source alpaca     real prices, needs the key in .env
+    .venv/bin/python run_daily.py --source massive    real prices, needs the key in .env
 
 The exit code is 0 for green or amber and 1 for red, so a scheduler can see a failure.
 """
@@ -15,8 +15,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
+from market_desk.book_report import write_book  # noqa: E402
 from market_desk.daily import RED, DailyRun  # noqa: E402
 from market_desk.errors import DeskError  # noqa: E402
+from market_desk.planting import AnswerKey  # noqa: E402
+from market_desk.portfolio import advance, check_names, load_plan  # noqa: E402
 from market_desk.prices import open_source  # noqa: E402
 from market_desk.report import CompanyReport, status_text, write_tables, write_whole  # noqa: E402
 from market_desk.sec_client import SecClient  # noqa: E402
@@ -33,14 +36,28 @@ def work(source_name: str, now: datetime, with_sec: bool) -> int:
     source = open_source(source_name, ROOT / ".env")
     client = SecClient(ROOT / "data" / "sec") if with_sec else None
     tags = {tag for rule in concepts.values() for tag in rule["tags"]}
-    result = DailyRun(store, source, companies, settings, now, client, tags).go()
+    result = DailyRun(store, source, companies, settings, now, client, tags, print).go()
 
     flags: dict[str, int] = {}
     if with_sec:
         today = now.astimezone(NEW_YORK).date()
         reports = [CompanyReport(store, one, concepts, settings, today) for one in companies]
         flags = write_tables(output, reports)
-    text = status_text(result, flags, store.day_statuses())
+    # The answer key is a file of its own. On sample prices its seed is fixed, so that everybody
+    # sees the same demo; on real prices it is random and nobody knows it.
+    key = AnswerKey(data / "answer_key.sqlite", "sample" if source_name == "sample" else None)
+    plan = load_plan()
+    check_names(plan, {company.ticker for company in companies})
+    try:
+        book = advance(store, key, plan, now, result.target, result.run)
+        portfolio = write_book(output, store, key, book)
+    except DeskError as error:
+        result.problems.append(f"Portfolio: {error}")
+        store.log(result.run, now.isoformat(timespec="seconds"), "problem", str(error))
+        portfolio = []
+    key.close()
+
+    text = status_text(result, flags, store.day_statuses()) + "\n".join([*portfolio, ""])
     write_whole(output / "status.txt", text)
     print(text + f"\nData fingerprint  {store.fingerprint()}")
     store.close()
@@ -49,9 +66,9 @@ def work(source_name: str, now: datetime, with_sec: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run the market control desk once.")
-    parser.add_argument("--source", choices=["sample", "alpaca"], required=True)
+    parser.add_argument("--source", choices=["sample", "massive"], required=True)
     parser.add_argument("--no-sec", action="store_true", help="skip the SEC part")
-    parser.add_argument("--at", help="pretend it is this New York time, e.g. 2026-12-29T19:00")
+    parser.add_argument("--at", help="pretend it is this New York time, e.g. 2026-12-29T21:00")
     options = parser.parse_args()
     if options.at and options.source != "sample":
         parser.error("--at is for tests with sample prices only")

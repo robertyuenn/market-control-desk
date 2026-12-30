@@ -1,9 +1,10 @@
 # Every limit in one place, each with its reason. All are proposed; the owner has not confirmed them.
 
 [prices]
-start = 2024-12-31            # two years of history before the first live day
+start = 2024-12-31            # sample prices start here; a real source starts where its plan allows
 recheck_sessions = 5          # look again at the last five sessions, to catch corrected closes
-ready_minutes = 150           # wait after the close, so that late exchange corrections are in
+ready_time = 20:30:00         # New York time. Massive opens a day to the free plan at 20:15
+action_days = 45              # look again this far back for splits and dividends reported late
 jump_share = 0.20             # a one-day move above 20%, after splits, needs a second look
 
 [facts]

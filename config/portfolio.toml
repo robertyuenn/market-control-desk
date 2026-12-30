@@ -1,0 +1,36 @@
+# The simulated portfolio. No real money. PROPOSED: the owner has not approved it yet.
+#
+# official_start is empty until the owner approves the list. While it is empty the book runs on
+# sample prices only, and nothing counts. To start the official count, write a date here, such as
+# "2027-01-11", and commit. Any later change to this file starts a new count.
+official_start = ""
+
+capital = 5_000_000           # USD, invented
+sample_start = 2026-10-01     # where the demo book on sample prices opens
+
+[amounts]                     # USD to buy at the first close; shares are rounded down
+AMT = 400_000
+EQIX = 300_000
+DLR = 250_000
+CCI = 200_000
+SBAC = 200_000
+AAPL = 250_000
+MSFT = 250_000
+NVDA = 250_000
+GOOGL = 200_000
+AMZN = 200_000
+AVGO = 150_000
+META = 150_000
+CSCO = 150_000
+TXN = 150_000
+MU = 100_000
+COST = 200_000
+WMT = 200_000
+PEP = 150_000
+MCD = 150_000
+HD = 150_000
+AMGN = 150_000
+HON = 150_000
+LIN = 150_000
+NFLX = 100_000
+TSLA = 100_000

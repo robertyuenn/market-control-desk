@@ -14,6 +14,14 @@ class DeskError(RuntimeError):
 class SourceBlocked(DeskError):
     """The source refused us. We stop; we never pretend to be somebody else to get in."""
 
+    def __init__(self, message: str, code: int = 0):
+        super().__init__(message)
+        self.code = code  # the HTTP answer, or 0
+
+
+class NotReady(DeskError):
+    """The day's prices are not out yet. That is no fault; the next run asks again."""
+
 
 def require_number(value: object, what: str, positive: bool = False) -> float:
     """Return value as a float, or stop if it is missing, text, True/False or infinite."""

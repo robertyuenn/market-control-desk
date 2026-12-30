@@ -1,6 +1,6 @@
 """The calendar rules, against the NYSE's own table (read on 30 December 2026)."""
 
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 
 import pytest
 
@@ -46,16 +46,13 @@ def test_unplanned_closure_and_weekend():
     assert not is_session(date(2026, 12, 26))
 
 
-def test_a_day_is_ready_only_after_the_close_and_the_wait():
-    before = datetime(2026, 12, 29, 18, 29, tzinfo=NEW_YORK)
-    after = datetime(2026, 12, 29, 18, 30, tzinfo=NEW_YORK)
-    assert last_ready(before, 150) == date(2026, 12, 28)
-    assert last_ready(after, 150) == date(2026, 12, 29)
-
-
-def test_short_day_is_ready_earlier_and_a_holiday_never():
-    assert last_ready(datetime(2026, 12, 24, 15, 30, tzinfo=NEW_YORK), 150) == date(2026, 12, 24)
-    assert last_ready(datetime(2026, 12, 25, 23, 0, tzinfo=NEW_YORK), 150) == date(2026, 12, 24)
+def test_a_day_is_ready_only_from_the_set_time_in_new_york():
+    ready = time(20, 30)
+    before = datetime(2026, 12, 29, 20, 29, tzinfo=NEW_YORK)
+    after = datetime(2026, 12, 30, 1, 30, tzinfo=UTC)  # the same evening, 20:30 in New York
+    assert last_ready(before, ready) == date(2026, 12, 28)
+    assert last_ready(after, ready) == date(2026, 12, 29)
+    assert last_ready(datetime(2026, 12, 25, 23, 0, tzinfo=NEW_YORK), ready) == date(2026, 12, 24)
 
 
 def test_next_open_skips_the_long_weekend():

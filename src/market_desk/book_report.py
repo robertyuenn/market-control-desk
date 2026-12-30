@@ -1,0 +1,140 @@
+"""Writes what a person reads about the portfolio: one part of the status page, and four tables."""
+
+from pathlib import Path
+
+from market_desk.book import CAUSES, CONTROL, DESK, Ledger
+from market_desk.breaks import NAMES
+from market_desk.planting import AnswerKey
+from market_desk.portfolio import OFFICIAL, BookResult
+from market_desk.report import write_table
+from market_desk.score import FALSE_ALARM, breaks, mark, scorecard
+from market_desk.store import Store
+
+CAUSE_NAMES = {
+    "price_pnl": "price moves",
+    "trade_pnl": "new trades",
+    "dividend_pnl": "dividends",
+    "fee_pnl": "fees",
+    "correction_pnl": "corrections of earlier days",
+}
+SHOWN_BREAKS = 10
+
+
+def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -> list[str]:
+    """Write the tables of the current count. Return its lines for the status page."""
+    ledger = Ledger(store, result.name)
+    days = ledger.days()
+    if not days:
+        return ["", "PORTFOLIO", f"  {result.waiting}"]
+    _write_days(folder, ledger, days)
+    _write_positions(folder, ledger, days[-1][0])
+    all_breaks = breaks(ledger)
+    write_table(
+        folder / "breaks.csv",
+        ["check", "name", "item", "ticker", "first_seen", "last_seen", "age_days", "status",
+         "effect_usd", "largest_usd"],
+        [
+            [b.number, NAMES[b.number], b.item, b.symbol, b.first, b.last, b.days,
+             "open" if b.open else "closed", f"{b.effect:.2f}", f"{b.largest:.2f}"]
+            for b in all_breaks
+        ],
+    )  # fmt: skip
+    totals = _write_scorecard(folder, ledger, key, days)
+    return _status(ledger, days, result, [b for b in all_breaks if b.open], totals)
+
+
+def _day_totals(ledger: Ledger, side: str, day: str) -> dict[str, float]:
+    lines = ledger.lines(side, day).values()
+    return {
+        name: sum(getattr(line, name) for line in lines) for name in (*CAUSES, "total", "reported")
+    }
+
+
+def _write_days(folder: Path, ledger: Ledger, days: list[tuple]) -> None:
+    rows = []
+    for day, timing, control_value, desk_value in days:
+        control, desk = (_day_totals(ledger, side, day) for side in (CONTROL, DESK))
+        rows.append(
+            [day, timing, f"{desk['reported']:.2f}", f"{control['total']:.2f}",
+             f"{desk['reported'] - control['total']:.2f}",
+             *(f"{control[cause]:.2f}" for cause in CAUSES),
+             f"{desk_value:.2f}", f"{control_value:.2f}"]
+        )  # fmt: skip
+    write_table(
+        folder / "daily_pnl.csv",
+        ["day", "timing", "desk_reported_usd", "control_usd", "difference_usd",
+         *(f"control_{cause}_usd" for cause in CAUSES), "desk_value_usd", "control_value_usd"],
+        rows,
+    )  # fmt: skip
+
+
+def _write_positions(folder: Path, ledger: Ledger, day: str) -> None:
+    control, desk = ledger.lines(CONTROL, day), ledger.lines(DESK, day)
+    write_table(
+        folder / "positions.csv",
+        ["day", "ticker", "desk_shares", "control_shares", "desk_close", "control_close",
+         "desk_value_usd", "control_value_usd"],
+        [
+            [day, symbol, f"{desk[symbol].quantity:.0f}", f"{line.quantity:.0f}",
+             f"{desk[symbol].mark:.2f}", f"{line.mark:.2f}",
+             f"{desk[symbol].quantity * desk[symbol].mark:.2f}",
+             f"{line.quantity * line.mark:.2f}"]
+            for symbol, line in control.items()
+        ],
+    )  # fmt: skip
+
+
+def _write_scorecard(folder: Path, ledger: Ledger, key: AnswerKey, days: list) -> dict:
+    """Days on schedule and days caught up later are never added up without saying so."""
+    marked, judged = mark(ledger, key)
+    rows = []
+    for timing in ("on schedule", "caught up"):
+        mine = {row[0] for row in days if row[1] == timing}
+        for row in scorecard(marked, judged, mine):
+            rows.append([timing, len(mine), *row.values()])
+    header = ["days_done", "number_of_days", *scorecard([], [])[0]]
+    write_table(folder / "scorecard.csv", header, rows)
+    return {
+        "planted": len(marked),
+        "found": sum(bool(one.found_on) for one in marked),
+        "missed_usd": sum(one.usd for one in marked if not one.found_on),
+        "false": sum(kind == FALSE_ALARM for _, kind in judged),
+        "on schedule": sum(row[1] == "on schedule" for row in days),
+        "caught up": sum(row[1] == "caught up" for row in days),
+    }
+
+
+def _status(ledger: Ledger, days: list, result: BookResult, still_open: list, totals: dict):
+    day = days[-1][0]
+    control, desk = (_day_totals(ledger, side, day) for side in (CONTROL, DESK))
+    counts = "this count is official" if result.kind == OFFICIAL else "a trial, nothing counts yet"
+    lines = [
+        "",
+        "PORTFOLIO (simulated, no real money, all in USD)",
+        f"  Count {result.name}, opened {days[0][0]}: {counts}",
+        f"  Days booked: {totals['on schedule']} on schedule, {totals['caught up']} caught up",
+    ]
+    if result.started and len(ledger.store.db.execute("SELECT 1 FROM book").fetchall()) > 1:
+        lines.append("  A rule, the portfolio or the code changed, so A NEW COUNT STARTED.")
+    if result.waiting:
+        lines.append(f"  {result.waiting}")
+    lines += [
+        f"  {day}   desk reports {desk['reported']:>12,.2f}",
+        f"               independent  {control['total']:>12,.2f}",
+        f"               difference   {desk['reported'] - control['total']:>12,.2f}",
+        "  Independent P&L by cause",
+        *(f"    {CAUSE_NAMES[cause]:28} {control[cause]:>12,.2f}" for cause in CAUSES),
+    ]
+    movers = sorted(ledger.lines(CONTROL, day).values(), key=lambda line: -abs(line.total))[:3]
+    lines.append("  Largest: " + ", ".join(f"{x.symbol} {x.total:+,.0f}" for x in movers))
+    lines.append(f"  Open breaks: {len(still_open)}")
+    for one in sorted(still_open, key=lambda b: -abs(b.effect))[:SHOWN_BREAKS]:
+        lines.append(
+            f"    {NAMES[one.number]}: {one.item}, USD {one.effect:+,.2f}, seen {one.days} day(s)"
+        )
+    lines += [
+        f"  So far: {totals['found']} of {totals['planted']} finished planted errors were found,"
+        f" {totals['false']} false alarms, USD {totals['missed_usd']:,.0f} missed."
+        " See scorecard.csv",
+    ]
+    return lines

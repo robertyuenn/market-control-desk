@@ -39,6 +39,7 @@ CHECKS = {
     "cash_to_balance_sheet": "Cash flow closing cash = balance sheet cash + restricted cash",
     "quarters_add": "Printed quarter + earlier year to date = printed year to date",
     "jump": "Unusual change from a year earlier",
+    "to_explain": "Something to explain, not an error: one quarter's operating cash flow",
     "tag_change": "The tag behind a figure changed from the report before",
     "restated": "A later report shows a different amount for the same period",
     "stale": "A report is later than its deadline",
@@ -63,8 +64,11 @@ class Result:
 class StatementChecks:
     """Runs every check on one company."""
 
-    def __init__(self, ticker: str, filings: Filings, limits: dict, since: date):
+    def __init__(
+        self, ticker: str, filings: Filings, limits: dict, since: date, deep: bool = False
+    ):
         self.ticker, self.filings, self.limits, self.since = ticker, filings, limits, since
+        self.deep = deep  # one of the companies we research, so watch its quarters too
 
     def run(self, today: date, waiting: str | None = None) -> list[Result]:
         """Every answer for reports from `since` on. waiting names a report without numbers."""
@@ -233,6 +237,26 @@ class StatementChecks:
             status = "flag" if abs(move) > self.limits["jump_share"] else "pass"
             detail = f"{concept} {move:+.0%} on a year earlier"
             yield Result(self.ticker, "jump", report.end, status, detail, None, report.accn)
+        if self.deep and match:
+            yield self._quarter_to_explain("cash_from_operations", year, report, *match)
+
+    def _quarter_to_explain(
+        self, concept: str, year: Year, report: Report, old_year: Year, old: Report
+    ) -> Result:
+        """Compare one quarter alone. Year to date can hide a bad quarter behind two good ones."""
+        now = self.filings.quarter(concept, year, year.reports.index(report) + 1).value
+        then = self.filings.quarter(concept, old_year, old_year.reports.index(old) + 1).value
+        if now is None or then is None:
+            status, detail = "not testable", f"{concept}: one of the two quarters is missing"
+        else:
+            far = then <= 0 or abs(now / then - 1) > self.limits["jump_share"]
+            status = "flag" if far else "pass"
+            change = f" ({now / then - 1:+.0%})" if then > 0 else ""
+            detail = (
+                f"{concept}, quarter alone: {now / 1e6:,.0f}m against"
+                f" {then / 1e6:,.0f}m a year earlier{change}"
+            )
+        return Result(self.ticker, "to_explain", report.end, status, detail, None, report.accn)
 
     def _tag_change(self, year: Year, report: Report) -> Iterator[Result]:
         """Compare with the report just before, so that one change is flagged once."""

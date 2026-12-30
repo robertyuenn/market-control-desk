@@ -3,52 +3,47 @@
 **Every choice marked "proposed" is NOT yet confirmed by the project owner.** Only the owner can
 confirm it.
 
-## Price provider
+## Price provider: Massive, free plan "Stocks Basic"
 
-Terms were read on 30 December 2026 on the providers' own pages. This is a plain reading, not legal
-advice. The need: free, private use allowed, daily closes for 105 symbols, two years of history,
-splits and dividends, and permission to keep the data.
+**Chosen on review on 30 December 2026, in place of Alpaca. The owner opens the account.** The terms
+below were read on that day on the provider's own pages. This is a plain reading, not legal advice.
 
-| Provider, free plan | Limits | Splits and dividends | Keeping the data | Verdict |
-|---|---|---|---|---|
-| Alpaca Basic | 200 calls a minute, many symbols per call, history from 2016 ([plans](https://docs.alpaca.markets/docs/about-market-data-api)) | Yes, both | Stored copies are mentioned and must be deleted within 5 business days of the end of the agreement. No clause plainly grants storage ([agreement](https://files.alpaca.markets/disclosures/library/Alpaca+-+Market+Data+-+Master+Services+Agreement.pdf), 19 Oct 2026) | **Proposed, once Alpaca has answered the questions below** |
-| Twelve Data Basic | 8 credits a minute, 800 a day, one per symbol, so about 14 minutes a day ([pricing](https://twelvedata.com/pricing)) | Not on the free plan | Allowed while subscribed; delete within 30 days after ([terms](https://twelvedata.com/terms), 28 Nov 2026) | Fallback, closes only |
-| Tiingo Starter | 50 requests an hour, 1,000 a day, 500 symbols a month ([pricing](https://www.tiingo.com/about/pricing)) | Yes, both | **Forbidden**: section 1.6(a) allows no lasting storage of data or of results made from it ([terms](https://www.tiingo.com/tos), 3 Dec 2026) | Ruled out |
-| Alpha Vantage | 25 requests a day ([support](https://www.alphavantage.co/support/)) | Paid only | Personal use; work for a financial firm counts as commercial ([terms](https://www.alphavantage.co/terms_of_service/)) | Ruled out: 105 symbols do not fit |
+| Question | What Massive says |
+|---|---|
+| Who may use it? | Adults who are not in a country under a US embargo ([terms](https://massive.com/legal/individuals-terms-of-service), 3.2, updated 24 Nov 2026). Where you live is not part of the test, but you must be "non-professional" ([checklist](https://massive.com/knowledge-base/article/am-i-a-professional-or-non-professional-subscriber)). **A job that needs a licence can change this, and Massive must be told** |
+| May the data be stored? | Yes, for personal, non-commercial use: "access, download, store and use" ([data terms](https://massive.com/legal/market-data-terms-of-service), section 1, updated 3 Nov 2026) |
+| When must it be deleted? | Within 30 days after the licence ends, for example when the account is closed. Automatic backups: 90 days (section 8) |
+| What does it cost and give? | Free: 5 calls a minute, 2 years of history, end-of-day data, splits and dividends ([plans](https://massive.com/stocks)) |
+| How are the closes fetched? | One call gives every US share for one day, not adjusted for splits ([page](https://massive.com/docs/rest/stocks/aggregates/daily-market-summary)). The first load is about 500 calls, so about 1 hour 45 minutes, once |
+| When is a day ready? | From 20:15 New York time. Earlier, the answer is HTTP 403 ([help page](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)). The desk asks from 20:30 |
+| Is it the official close? | **Not always.** It "usually matches" but is calculated separately, and the official one is not on the free plan ([help page](https://massive.com/knowledge-base/article/how-do-i-get-the-official-closing-price-for-a-stock)) |
+| May it go to an AI tool? | Only a tool that works for you alone and does not learn from the data (section 5g). **Rule here: no real prices in an AI chat** |
+| May it price something? | Not an index, a benchmark, a reference price or a financial product (section 5d). A private practice portfolio is none of these, in our reading |
 
-The Twelve Data pages were read by an AI helper and not read a second time.
+Two years of history are counted from the moment of each call, so the oldest day moves every day. The
+desk fixes its first day at the first run.
 
-### Open questions for Alpaca, to be answered in writing before relying on it
+### Providers not chosen
 
-1. **Residence.** The website [terms](https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf)
-   say the service is intended for US residents only. The
-   [paper trading page](https://docs.alpaca.markets/docs/paper-trading) says anyone in the world can
-   open a paper-only account. May a person outside the US use the free data?
-2. **Consolidated closes.** The paper trading page says paper-only accounts get IEX data only. The
-   [FAQ](https://docs.alpaca.markets/docs/market-data-faq) says older consolidated (SIP) data needs
-   no subscription. Does a paper-only account get daily SIP bars older than 15 minutes?
-3. **Storage.** May the closes be kept in a private database on one computer?
-4. **Use.** The agreement forbids using the data for a "net asset value". Is valuing a private
-   practice portfolio allowed?
-5. **Showing results.** May portfolio totals calculated from the closes be shown publicly?
-
-IEX is one exchange, so its last price can differ from the official close. The desk therefore asks
-for SIP data by name and stops if it is refused. It never falls back to IEX without saying so.
+| Provider, free plan | Why not |
+|---|---|
+| Alpaca Basic | Its website [terms](https://files.alpaca.markets/disclosures/library/TermsAndConditions.pdf) say US residents only, its [paper trading page](https://docs.alpaca.markets/docs/paper-trading) says otherwise, and no clause plainly allows storage |
+| Twelve Data Basic | No splits or dividends ([pricing](https://twelvedata.com/pricing)). Read by an AI helper, not a second time |
+| Tiingo Starter | Its [terms](https://www.tiingo.com/tos), 1.6(a), forbid any lasting storage |
+| Alpha Vantage | 25 requests a day ([support](https://www.alphavantage.co/support/)) |
 
 ### Showing results in public
 
-**Rule for now (proposed): nothing calculated from a provider's prices is made public.** A public
-demo uses sample prices only. Returns count as prices: with one known price, they give all others.
+**Rule: nothing calculated from a provider's prices is made public.** A public demo uses sample
+prices only. Returns count as prices: with one known price, they give all others.
 
 | Provider | What its terms say about results made from the data |
 |---|---|
-| Alpaca | The agreement counts derived data as market data when the original can be worked out from it, and showing that on a website is redistribution. Totals that cannot be reversed are not clearly covered. The website terms forbid public display of content without written consent. **Unclear, so not allowed** |
-| Twelve Data | Results that cannot be reversed may be made (2.2c). Outside display needs a plan or add-on that allows it (2.2b, 2.2e). A free public page is not mentioned. **Unclear, so not allowed** |
-| Tiingo | Starter results may exist only in memory during the calculation (1.6a). Publishing analysis is barred except for permitted results (1.4h). **Not allowed on Starter** |
-| Alpha Vantage | Personal, non-commercial and private use. No clause was found that allows public display. **Unclear, so not allowed** |
-
-Alpaca's agreement also bars giving market data to AI tools that may keep it or learn from it. Real
-prices should therefore not be pasted into an AI assistant.
+| Massive | A published chart or table built from the data is redistribution and needs a commercial licence ([help page](https://massive.com/knowledge-base/article/how-can-i-redistribute-massives-market-data)). Results that cannot be turned back into prices may be kept for **personal** use (section 5c). Other derived values are "a conversation", not a rule. Its NYSE agreement also counts everything that derives from NYSE data. **Not allowed without a written answer** |
+| Alpaca | Data from which prices can be worked out counts as market data. Other results are not clearly covered. **Unclear, so not allowed** |
+| Twelve Data | Outside display needs a plan or add-on that allows it (2.2b, 2.2e). **Unclear, so not allowed** |
+| Tiingo | Starter results may exist only in memory (1.6a). **Not allowed** |
+| Alpha Vantage | Personal and private use. No clause was found that allows public display. **Unclear, so not allowed** |
 
 ## SEC data
 
@@ -83,13 +78,15 @@ Values are in [settings.toml](config/settings.toml). All are proposed.
 
 | Setting | Proposed | Reason |
 |---|---|---|
-| First price day | 2024-12-31 | Two years of history |
-| Wait after the close | 150 minutes | Late corrections by the exchange |
+| First price day | 2024-12-31 on sample prices | On real prices, as far back as the plan reaches |
+| Ask for a day from | 20:30 New York time | Massive opens the day to the free plan at 20:15 |
+| Look back for splits and dividends | 45 days | Some are reported late |
 | Look again at past prices | 5 sessions | Finds corrected closes. An older correction is not noticed |
 | Unusual price move | 20% in a day, after splits | A person should look |
 | First report loaded / checked | 2018 / 2023 | Older reports are not used later |
 | Rounding | 3 of the smallest unit in the report | Printed sums are rounded |
 | Unusual change in a figure | 50% from a year earlier | Gives 28 flags on the newest reports of 105 companies |
+| Operating cash flow of one quarter, five research companies | 50% from a year earlier | Something to explain, not an error. Year to date can hide it: Crown Castle had 56m in the third quarter of 2026 against 714m |
 | Late report | 45 days for a quarter, 65 for a year | The SEC's 40 and 60 days, plus 5 |
 
 ## Daily run
@@ -100,3 +97,44 @@ Values are in [settings.toml](config/settings.toml). All are proposed.
 | A day is "on schedule" only if done before the next market open | Later stages count on-time and late days apart | Proposed |
 | Red days are tried again on every run | A failure should not become a silent gap | Applied |
 | Nothing starts by itself | Only the owner may install the schedule. See [schedule.md](docs/schedule.md) | Applied |
+
+## Portfolio (stage 2)
+
+The list of 25 shares and their amounts is in [portfolio.toml](config/portfolio.toml). **It is
+proposed. Until the owner approves it, no real-price book opens and nothing counts.**
+
+| Choice | Reason | Status |
+|---|---|---|
+| USD 5,000,000 of invented capital, 25 shares, about 6% in cash | Round numbers, no real money | Proposed |
+| A few invented trades a day, up to 10% of a line | Without trades there is nothing to compare except prices | Proposed |
+| Dividends count on the ex-date | The price falls on that day. Cash really arrives weeks later; the gap is not shown | Proposed |
+| A price corrected later goes into the next day's P&L, under "corrections of earlier days" | A day that is closed is never reopened | Proposed |
+| No interest on cash, no tax on dividends, no borrowing cost | Kept simple; stated as a limit | Proposed |
+
+## Planted errors and the count (stage 2)
+
+| Choice | Reason | Status |
+|---|---|---|
+| Everything that decides what is planted and reported is in [rules.toml](config/rules.toml) and four code files. Their fingerprint is the name of the count, so **any change starts a new count by itself** | Nobody can improve the rules quietly after seeing results | Proposed |
+| A real count never opens on a past day | Otherwise a good stretch could be chosen afterwards | Proposed |
+| On real prices the errors come from a random seed that is made on the computer and shown to nobody | The author of the checks cannot know them | Proposed |
+| The answer key is a file of its own. The checks do not open it; a test makes sure | The checks must find errors by comparing records | Applied |
+| The score leaves out errors that are still running | It must not tell the reader what to look for | Proposed |
+| Days on schedule and days caught up later are scored apart | They are not the same achievement | Applied |
+| One error per share at a time | Keeps cause and effect clear. Real life is messier | Proposed |
+| Missed amounts are in USD | The book is in USD, and there is no source for exchange rates | Proposed |
+
+| Limit | Proposed | Reason |
+|---|---|---|
+| Trade price | 1 cent | Both sides see the same confirmation |
+| Close | 0.2% | Twice the usual honest difference in the invented data. **Real price sources may differ more or less; look at this limit again before the official count** |
+| Stale close | unchanged and more than 0.1% off | An unchanged price while the market moved is extra evidence |
+| Reported P&L without support | USD 1 | Rounding only |
+
+Limits were tried on 100 invented markets and measured on 300 others:
+[detection-results.md](docs/detection-results.md).
+
+### Options in the portfolio: proposed no
+
+They would need a model price and a volatility that the free plan does not give, so the numbers would
+be invented on both sides. The sister project already covers options.

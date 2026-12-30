@@ -1,0 +1,36 @@
+# Everything that decides what is planted and what is reported. PROPOSED, not confirmed.
+# The rules are frozen during a count. Any change to this file, to portfolio.toml, or to the code
+# in book.py, planting.py, breaks.py or portfolio.py starts a new count by itself.
+version = 1
+
+[trades]                      # invented trades, the same on both sides unless an error is planted
+chances = 3                   # up to three a day
+chance = 0.6                  # each happens with this probability, so 1.8 a day on average
+size_low = 0.02               # share of the line that is bought or sold
+size_high = 0.10
+price_off = 0.003             # the trade price is within 0.3% of the close
+fee_per_share = 0.005         # USD, invented
+fee_least = 1.00
+
+[desk]                        # honest small differences between two price records
+mark_off_chance = 0.10        # one line in ten has a slightly different close
+mark_off_most = 0.001         # by up to 0.1%
+mark_far_chance = 0.002       # one line in 500, about once a month, uses a price from another moment
+mark_far_most = 0.005         # by up to 0.5%: honest, but above the limit it is a false alarm
+
+[errors]
+chance = 0.40                 # a trade, price or hand-typed error starts on two days in five
+dividend_chance = 0.15        # on a day with a dividend
+split_chance = 0.50           # on a day with a split
+days_to_fix = [1, 2, 3, 5, 10]
+trade_price = [0.0002, 0.10]  # smallest and largest size; small ones are more frequent
+close = [0.001, 0.10]
+dividend = [0.02, 0.50]
+typed_usd = [20, 50_000]
+
+[limits]                      # a difference must be larger than this to be reported
+trade_price_usd = 0.01        # both sides see the same confirmation, so one cent of rounding only
+stale_share = 0.001           # the desk's close did not move, and is more than 0.1% off
+close_share = 0.002           # the desk's close is more than 0.2% off: twice the usual honest difference
+dividend_usd = 0.01           # per payment
+pnl_usd = 1.00                # reported P&L without support, and differences nothing explains

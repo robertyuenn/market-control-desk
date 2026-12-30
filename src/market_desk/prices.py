@@ -1,11 +1,12 @@
 """Where closing prices come from. The daily run only knows the PriceSource interface.
 
 SampleSource invents prices, so that everything can be tested without a key. They are not market
-data and must never be shown as such. AlpacaSource reads real closes with the owner's own key.
+data and must never be shown as such. MassiveSource reads real closes with the owner's key.
 """
 
 import json
 import random
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
@@ -13,7 +14,7 @@ from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlencode
 
-from market_desk.errors import DeskError, SourceBlocked
+from market_desk.errors import DeskError, NotReady, SourceBlocked
 from market_desk.sessions import NEW_YORK, sessions
 from market_desk.web import http_get
 
@@ -42,8 +43,13 @@ class PriceSource(Protocol):
     """What any price provider must offer."""
 
     name: str
+    batch_days: int
 
-    def bars(self, symbols: list[str], first: date, last: date) -> list[Bar]: ...
+    def earliest(self) -> date:
+        """The oldest day this source can give."""
+        ...
+
+    def bars(self, symbols: list[str], days: list[date]) -> list[Bar]: ...
 
     def actions(self, symbols: list[str], first: date, last: date) -> list[Action]: ...
 
@@ -53,18 +59,21 @@ class SampleSource:
     """Invented prices that are the same every time. Tests can plant faults in it."""
 
     name: str = "sample"
+    batch_days: int = 1000
     since: date = date(2024, 12, 31)
+    seed: str = ""  # another seed gives another invented market
     missing: set[tuple[str, date]] = field(default_factory=set)
     changed: dict[tuple[str, date], float] = field(default_factory=dict)
     splits: dict[tuple[str, date], float] = field(default_factory=dict)
     down: bool = False
+    late: date | None = None  # a day that is not out yet
     _paths: dict[str, dict[date, Bar]] = field(default_factory=dict)
 
     def _path(self, symbol: str, last: date) -> dict[date, Bar]:
         """A random walk seeded by the symbol. Always built from the same first day."""
         path = self._paths.get(symbol, {})
         if not path or max(path) < last:
-            dice = random.Random(f"sample {symbol}")
+            dice = random.Random(f"sample {self.seed}{symbol}")
             price, path = dice.uniform(40, 400), {}
             for day in sessions(self.since, last):
                 price *= 1 + dice.gauss(0.0003, 0.012)
@@ -73,14 +82,21 @@ class SampleSource:
             self._paths[symbol] = path
         return path
 
-    def bars(self, symbols: list[str], first: date, last: date) -> list[Bar]:
+    def earliest(self) -> date:
+        return self.since
+
+    def bars(self, symbols: list[str], days: list[date]) -> list[Bar]:
         if self.down:
             raise DeskError("the sample source is switched off for this test.")
+        if self.late in days:
+            raise NotReady(f"the sample source has no prices for {self.late} yet.")
         found = []
         for symbol in symbols:
-            for day, bar in self._path(symbol, last).items():
-                if day < first or day > last or (symbol, day) in self.missing:
+            path = self._path(symbol, max(days))
+            for day in days:
+                if day not in path or (symbol, day) in self.missing:
                     continue
+                bar = path[day]
                 close = self.changed.get((symbol, day), bar.close)
                 found.append(Bar(symbol, day, close, bar.volume))
         return found
@@ -91,100 +107,137 @@ class SampleSource:
             for (symbol, day), ratio in self.splits.items()
             if symbol in symbols and first <= day <= last
         ]
-        for number, symbol in enumerate(sorted(symbols)):
-            if number % 3 == 0:  # every third company pays an invented dividend each quarter
-                for day in sessions(first, last):
-                    from_tenth = sessions(day.replace(day=10), day) if day.day >= 10 else []
-                    if day.month % 3 == 0 and from_tenth == [day]:
-                        found.append(Action(symbol, day, "dividend", 0.25))
+        for symbol in sorted(symbols):
+            dice = random.Random(f"dividend {symbol}")
+            pays, month, target = dice.random() < 2 / 3, dice.randrange(3), dice.randint(1, 25)
+            amount = round(dice.uniform(0.1, 1.5), 2)
+            if not pays:  # two in three pay each quarter, each company on its own date
+                continue
+            for day in sessions(first, last):
+                due = day.month % 3 == month and day.day >= target
+                if due and sessions(day.replace(day=target), day) == [day]:
+                    found.append(Action(symbol, day, "dividend", amount))
         return found
 
 
-class AlpacaSource:
-    """Closing prices, splits and dividends from Alpaca's market data API.
+class MassiveSource:
+    """Closing prices, splits and dividends from Massive, on the free plan Stocks Basic.
 
-    Written from Alpaca's documentation (read on 30 December 2026) and tested on made-up replies in
+    Written from Massive's documentation (read on 30 December 2026) and tested on made-up replies in
     the documented format. It has NOT been tried with a real key.
+
+    One call gives every US share for one day, so a day costs one call. The free plan allows five
+    calls a minute and reaches two years back, counted from the moment of the call.
     """
 
-    name = "alpaca"
-    BARS = "https://data.alpaca.markets/v2/stocks/bars"
-    ACTIONS = "https://data.alpaca.markets/v1/corporate-actions"
-    PAGES = 200
+    name = "massive"
+    batch_days = 5  # the daily run saves its work after this many days
+    HOME = "https://api.massive.com"
+    GAP = 12.5  # seconds between calls: just under five a minute
+    PAGES = 50
 
-    def __init__(self, key: str, secret: str, get: Callable[[str, dict], bytes] = http_get):
-        self._headers = {"APCA-API-KEY-ID": key, "APCA-API-SECRET-KEY": secret}
-        self._get = get
+    def __init__(
+        self,
+        key: str,
+        get: Callable[[str, dict], bytes] = http_get,
+        wait: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
+        today: Callable[[], date] = lambda: datetime.now(NEW_YORK).date(),
+    ):
+        self._headers = {"Authorization": f"Bearer {key}"}
+        self._get, self._wait, self._clock, self._today = get, wait, clock, today
+        self._last_call: float | None = None
 
-    def _pages(self, address: str, query: dict) -> Iterable[dict]:
-        """Follow next_page_token until the answer is complete."""
-        token = None
-        for _ in range(self.PAGES):
-            page = {**query, **({"page_token": token} if token else {})}
+    def earliest(self) -> date:
+        """The oldest day to ask for. The plan's limit moves every day, so leave a week spare."""
+        return self._today() - timedelta(days=2 * 365 - 7)
+
+    def _call(self, address: str) -> dict:
+        """One paced call. If the limit is hit all the same, wait a minute and try once more."""
+        for attempt in (1, 2):
+            if self._last_call is not None:
+                self._wait(max(0.0, self._last_call + self.GAP - self._clock()))
+            self._last_call = self._clock()
             try:
-                reply = json.loads(self._get(f"{address}?{urlencode(page)}", self._headers))
+                reply = json.loads(self._get(address, self._headers))
             except SourceBlocked as error:
-                raise SourceBlocked(
-                    f"{error} Check the key in .env, and whether the plan allows consolidated"
-                    " (SIP) closes. The desk does not fall back to IEX-only prices."
-                ) from None
+                if error.code == 429 and attempt == 1:
+                    self._wait(61)
+                    continue
+                if error.code == 401:
+                    raise SourceBlocked(f"{error} Check MASSIVE_API_KEY in .env.", 401) from None
+                raise
             except ValueError:
-                raise DeskError("Alpaca did not return valid JSON.") from None
-            yield reply
-            token = reply.get("next_page_token")
-            if not token:
-                return
-        raise DeskError("Alpaca returned too many pages; the answer may be incomplete.")
+                raise DeskError("Massive did not return valid JSON.") from None
+            if not isinstance(reply, dict):
+                raise DeskError("Massive's answer does not have the documented form.")
+            return reply
+        raise AssertionError("not reached")
 
-    def bars(self, symbols: list[str], first: date, last: date) -> list[Bar]:
-        """Daily closes over all US exchanges, as traded. feed=sip is asked for by name."""
-        query = {
-            "symbols": ",".join(symbols),
-            "timeframe": "1Day",
-            "start": datetime.combine(first, datetime.min.time(), NEW_YORK).isoformat(),
-            "end": datetime.combine(last, datetime.max.time(), NEW_YORK)
-            .replace(microsecond=0)
-            .isoformat(),
-            "adjustment": "raw",
-            "feed": "sip",
-            "limit": 10000,
-        }
+    def bars(self, symbols: list[str], days: list[date]) -> list[Bar]:
+        """Unadjusted daily closes, one call for each day."""
+        wanted = set(symbols)
+        return [bar for day in days for bar in self._one_day(day, wanted)]
+
+    def _one_day(self, day: date, wanted: set[str]) -> list[Bar]:
+        address = f"{self.HOME}/v2/aggs/grouped/locale/us/market/stocks/{day}?adjusted=false"
+        try:
+            reply = self._call(address)
+        except SourceBlocked as error:
+            if error.code != 403:
+                raise
+            if day >= self._today() - timedelta(days=4):
+                raise NotReady(f"Massive has not released {day} to the free plan yet.") from None
+            raise DeskError(f"Massive refuses {day}: older than the free plan reaches.") from None
+        rows = reply.get("results") or []
+        if not rows:
+            raise NotReady(f"Massive has no prices for {day}: not ready, or an unplanned closure.")
+        if reply.get("adjusted") is not False:
+            raise DeskError(f"Massive sent split-adjusted prices for {day}; they are not used.")
         found = []
-        for page in self._pages(self.BARS, query):
-            for symbol, rows in (page.get("bars") or {}).items():
-                for row in rows:
-                    when = datetime.fromisoformat(row["t"]).astimezone(NEW_YORK).date()
-                    found.append(Bar(symbol, when, row["c"], row["v"]))
+        for row in rows:
+            if row.get("T") not in wanted:
+                continue
+            stamp = datetime.fromtimestamp(row["t"] / 1000, NEW_YORK).date()
+            if stamp != day:
+                raise DeskError(f"Massive answered {stamp} when asked for {day}.")
+            found.append(Bar(row["T"], day, row.get("c"), row.get("v")))
         return found
 
-    def actions(self, symbols: list[str], first: date, last: date) -> list[Action]:
-        """Splits and cash dividends by ex-date.
+    def _rows(self, path: str, query: dict) -> Iterable[dict]:
+        """Follow next_url to the end. The key is only ever sent to Massive's own address."""
+        address = f"{self.HOME}{path}?{urlencode({**query, 'limit': 5000})}"
+        for _ in range(self.PAGES):
+            reply = self._call(address)
+            yield from reply.get("results") or []
+            address = reply.get("next_url")
+            if not address:
+                return
+            if not address.startswith(f"{self.HOME}/"):
+                raise DeskError("Massive pointed to another address for the next page.")
+        raise DeskError("Massive returned too many pages; the answer may be incomplete.")
 
-        Alpaca sorts by process date, which for a dividend is the pay date, so the search runs
-        well past the last day and is then cut back to the ex-dates asked for.
-        """
-        query = {
-            "symbols": ",".join(symbols),
-            "types": "forward_split,reverse_split,cash_dividend",
-            "start": first.isoformat(),
-            "end": (last + timedelta(days=120)).isoformat(),
-            "limit": 1000,
-        }
-        amounts: dict[tuple[str, date, str], float] = {}
-        for page in self._pages(self.ACTIONS, query):
-            groups = page.get("corporate_actions") or {}
-            for name in ("forward_splits", "reverse_splits"):
-                for row in groups.get(name, []):
-                    key = (row["symbol"], date.fromisoformat(row["ex_date"]), "split")
-                    amounts[key] = row["new_rate"] / row["old_rate"]
-            for row in groups.get("cash_dividends", []):
-                if row.get("ex_date"):  # two dividends on one ex-date are added together
-                    key = (row["symbol"], date.fromisoformat(row["ex_date"]), "dividend")
-                    amounts[key] = amounts.get(key, 0.0) + row["rate"]
+    def actions(self, symbols: list[str], first: date, last: date) -> list[Action]:
+        """Splits and cash dividends by ex-date, as announced, not adjusted for later splits."""
+        names = ",".join(symbols)
+        splits: dict[tuple[str, date], float] = {}
+        between = {"execution_date.gte": str(first), "execution_date.lte": str(last)}
+        for row in self._rows("/stocks/v1/splits", {"ticker.any_of": names, **between}):
+            key = (row["ticker"], date.fromisoformat(row["execution_date"]))
+            splits[key] = row["split_to"] / row["split_from"]
+        dividends: dict[tuple[str, date], dict[str, float]] = {}
+        between = {"ex_dividend_date.gte": str(first), "ex_dividend_date.lte": str(last)}
+        for row in self._rows("/stocks/v1/dividends", {"ticker.any_of": names, **between}):
+            if row.get("currency", "USD") != "USD":
+                raise DeskError(f"{row['ticker']} has a dividend in {row['currency']}, not USD.")
+            key = (row["ticker"], date.fromisoformat(row["ex_dividend_date"]))
+            # two different dividends on one ex-date are added; the same record twice is not
+            dividends.setdefault(key, {})[row["id"]] = row["cash_amount"]
         return [
-            Action(symbol, day, kind, amount)
-            for (symbol, day, kind), amount in sorted(amounts.items())
-            if first <= day <= last
+            Action(who, day, "split", ratio) for (who, day), ratio in sorted(splits.items())
+        ] + [
+            Action(who, day, "dividend", sum(parts.values()))
+            for (who, day), parts in sorted(dividends.items())
         ]
 
 
@@ -202,12 +255,11 @@ def read_env(path: Path) -> dict[str, str]:
 
 def open_source(name: str, env_file: Path) -> PriceSource:
     """Return the chosen source, or stop with a clear message if its key is not there."""
-    if name == "sample":
-        return SampleSource()
-    if name != "alpaca":
+    if name == "sample":  # with one invented split, so that the demo shows how it is handled
+        return SampleSource(splits={("NVDA", date(2026, 11, 16)): 3.0})
+    if name != "massive":
         raise DeskError(f"There is no price source called {name!r}.")
-    env = read_env(env_file)
-    key, secret = env.get("ALPACA_KEY_ID", ""), env.get("ALPACA_SECRET_KEY", "")
-    if not key or not secret:
-        raise DeskError("ALPACA_KEY_ID or ALPACA_SECRET_KEY is empty in .env. See .env.example.")
-    return AlpacaSource(key, secret)
+    key = read_env(env_file).get("MASSIVE_API_KEY", "")
+    if not key:
+        raise DeskError("MASSIVE_API_KEY is empty in .env. See .env.example.")
+    return MassiveSource(key)

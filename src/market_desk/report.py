@@ -8,6 +8,7 @@ from pathlib import Path
 from market_desk.daily import GREEN, RED, RunResult
 from market_desk.figures import Fact, Figure, Filings, make_facts
 from market_desk.sec_load import newest_report
+from market_desk.sessions import EARLY_CLOSE, close_time
 from market_desk.settings import Company, concepts_for
 from market_desk.statement_checks import CHECKS, Result, StatementChecks
 from market_desk.store import Store
@@ -59,8 +60,9 @@ class CompanyReport:
         if newest and newest[0] not in known:
             waiting = f"{newest[1]} for {newest[3]} was filed on {newest[2]}"
         checks = StatementChecks(
-            company.ticker, self.filings, settings["checks"], settings["facts"]["check_from"]
-        )
+            company.ticker, self.filings, settings["checks"], settings["facts"]["check_from"],
+            deep=company.layer == "research",
+        )  # fmt: skip
         self.results: list[Result] = checks.run(today, waiting)
         self.waiting = waiting
 
@@ -167,11 +169,14 @@ def status_text(result: RunResult, flags: dict[str, int], statuses: dict) -> str
         "",
         f"Run at            {result.now:%Y-%m-%d %H:%M %Z}",
         f"Price source      {result.source}",
-        f"Latest full day   {result.target}",
+        f"Latest full day   {result.target}"
+        + (" (a short day)" if close_time(result.target) == EARLY_CLOSE else ""),
         f"Days worked on    {len(result.days)}"
         f" ({sum(day.timing == 'caught up' for day in result.days)} caught up late)",
         f"Price corrections {result.price_corrections}",
     ]
+    if result.not_ready:
+        lines += ["", f"NOT READY YET: {result.not_ready} The next run asks again."]
     if result.problems:
         lines += ["", "PROBLEMS", *(f"  {problem}" for problem in result.problems)]
     if result.unfinished:
