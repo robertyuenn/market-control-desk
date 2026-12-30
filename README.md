@@ -3,6 +3,8 @@
 A daily run that collects closing prices and SEC figures for 105 large US-listed companies we
 chose, checks them, and says plainly when something is missing, late or odd.
 
+![The local web page after a demo run: status, alerts, the simulated portfolio and its P&L by day. All prices are invented](docs/sample-page.png)
+
 **Read this first**
 
 - **The portfolio is simulated.** No real money. Its amounts and trades are invented.
@@ -108,7 +110,8 @@ third quarter of 2026 into [affo_2026q3.csv](config/affo_2026q3.csv), each with 
 
 - The lines add up to every printed total. Crown Castle's rounded lines miss by USD 1 million, which
   rounding allows. AFFO divided by the shares gives every printed amount per share.
-- **They were read once, by an AI assistant.** The column for a second reader is empty.
+- **They were read by AI tools, not by a person.** A second AI tool read 42 of the amounts on its own, and
+  all 42 agreed. The column for a second reader is empty until a person has read them.
 - American Tower's own site refused the reader, so its release was read at nasdaq.com.
 - The five definitions differ, so the amounts should not be compared without the lines behind them.
 
@@ -186,3 +189,8 @@ The desk also flagged Crown Castle's low operating cash flow. The reason is in
 | `run_measure.py` | Measures the ten checks on many invented markets |
 | `config/` | Companies, tags, limits, portfolio and rules |
 | `docs/schedule.md` | The daily job on the owner's computer, and how to install one. Nothing is installed for you |
+
+## Licence
+
+[MIT](LICENSE), for the code and documents written here. It gives no rights in SEC filings, company
+releases or provider prices.
