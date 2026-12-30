@@ -94,12 +94,16 @@ the checks.** They show that the parts fit together, not how the checks would do
 
 ## Limits
 
-- **Real prices have never been loaded.** The reader for Massive was written from its documentation
-  and tested on made-up replies only.
+- **Real prices have run only as a trial.** The first load, in December 2026, covered 497 trading days,
+  all but one of them caught up afterwards. The official count has not started. Results made from real
+  prices stay out of this repository.
+- **Only one real price source is held.** The second close is that same price with small invented
+  differences. So the 0.2% limit for closes has not been tested against real differences.
 - **Massive's close is not always the official closing price.** It says so itself.
 - The portfolio has shares only: no options, currencies, interest, tax or settlement dates. The
   provider has no spin-offs, so they come from a list kept by hand, `config/events.csv`. One that is
-  not on the list shows as a loss, or stops the day if the provider calls it an odd split.
+  not on the list stops the day only if the provider calls it an odd split. If the provider lists
+  nothing, it shows as a loss. If it came with a reverse split, it can even look like a normal day.
 - **Operating income is the weakest figure.** Companies use its tag for different things. Honeywell
   put segment profit there, so the figure is left out for that company. Others may differ too.
 - A flag is a question, not proof of an error. A pass means the tagged numbers agree with each

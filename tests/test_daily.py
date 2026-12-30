@@ -7,7 +7,7 @@ from helpers import ONE, TWO, new_york, open_store, settings
 
 from market_desk.daily import DailyRun, is_simple
 from market_desk.errors import DeskError
-from market_desk.prices import Bar, SampleSource
+from market_desk.prices import Action, Bar, Event, SampleSource
 from market_desk.report import status_text
 
 COMPANIES = [ONE, TWO]
@@ -190,6 +190,31 @@ def test_an_odd_split_is_not_used_and_turns_the_day_red(tmp_path):
     assert result.colour == "red" and "events.csv" in result.problems[0]
     assert store.actions("split") == {}
     assert [is_simple(x) for x in (3, 1.5, 0.1, 1.05, 25, 1.061, 1.323)] == [True] * 5 + [False] * 2
+
+
+def test_an_event_added_to_the_list_later_corrects_an_old_day(tmp_path):
+    """The first real load had stored a false split before the list existed."""
+    store, source, day = open_store(tmp_path), SampleSource(), date(2026, 6, 15)
+    store.remember("first_day", "2026-06-01")
+    run(store, source, EVENING.format(15))
+    store.save_action("ONE", str(day), "split", 1.323, "test")
+    asked = []
+
+    def actions(symbols, first, last):
+        asked.append(first)
+        found = [Action("ONE", day, "split", 1.0), Action("ONE", day, "spinoff", 5.0)]
+        return found if first <= day else []
+
+    source.actions = actions
+    source.known = [
+        Event("ONE", day, 1.0, "CHILD", 0.5),
+        Event("ONE", date(2020, 1, 2), 2.0, "", 0.0),  # older than the prices: never asked for
+    ]
+    run(store, source, EVENING.format(16))
+    assert store.actions("split")["ONE", str(day)] == 1.0
+    assert store.actions("spinoff")["ONE", str(day)] == 5.0
+    run(store, source, EVENING.format(17))
+    assert asked[0] == day and asked[1] > day  # once it is right, it is not asked for again
 
 
 def test_a_spin_off_is_taken_into_account_before_a_move_is_called_large(tmp_path):

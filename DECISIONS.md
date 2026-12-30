@@ -15,7 +15,7 @@ below were read on that day on the provider's own pages. This is a plain reading
 | When must it be deleted? | Within 30 days after the licence ends, for example when the account is closed. Automatic backups: 90 days (section 8) |
 | What does it cost and give? | Free: 5 calls a minute, 2 years of history, end-of-day data, splits and dividends ([plans](https://massive.com/stocks)) |
 | How are the closes fetched? | One call gives every US share for one day, not adjusted for splits ([page](https://massive.com/docs/rest/stocks/aggregates/daily-market-summary)). The first load is about 500 calls, so about 1 hour 45 minutes, once |
-| When is a day ready? | From 20:15 New York time. Earlier, the answer is HTTP 403 ([help page](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)). The desk asks from 20:30 |
+| When is a day ready? | From 20:15 New York time. Seen once: refused at 20:14 and open at 20:15 on 29 December 2026. Earlier, the answer is HTTP 403 ([help page](https://massive.com/knowledge-base/article/on-the-free-basic-plan-when-can-i-pull-the-previous-trading-days-data)). The desk asks from 20:30 |
 | Is it the official close? | **Not always.** It "usually matches" but is calculated separately, and the official one is not on the free plan ([help page](https://massive.com/knowledge-base/article/how-do-i-get-the-official-closing-price-for-a-stock)) |
 | May it go to an AI tool? | Only a tool that works for you alone and does not learn from the data (section 5g). **Rule here: no real prices in an AI chat** |
 | May it price something? | Not an index, a benchmark, a reference price or a financial product (section 5d). A private practice portfolio is none of these, in our reading |
@@ -111,6 +111,7 @@ approved the shares, the amounts and Monday 11 January 2027 as the first officia
 | Dividends count on the ex-date | The price falls on that day. Cash really arrives weeks later; the gap is not shown | Proposed |
 | A price corrected later goes into the next day's P&L, under "corrections of earlier days" | A day that is closed is never reopened | Proposed |
 | Spin-offs are taken from [events.csv](config/events.csv), a list checked by a person, and booked like a dividend: the new shares count as sold at their first close | Massive has no spin-offs. It listed two as splits of 1.061 and 1.323, and left out a third that came with a reverse split | Proposed |
+| An event added to that list later also corrects days already loaded | The first load had stored a false split before the list existed | Applied |
 | A split with an odd ratio is refused and turns the day red | It is probably a spin-off, and would invent shares | Applied |
 | No interest on cash, no tax on dividends, no borrowing cost | Kept simple; stated as a limit | Proposed |
 

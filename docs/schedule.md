@@ -5,10 +5,17 @@ does the steps below.
 
 ## When
 
-Run it at 20:30 New York time or later. Massive opens a day to the free plan at 20:15. An earlier run
-does no harm: it leaves that day for the next run. If the computer was off, the next run catches up.
-Those days are marked "caught up", not "on schedule". A day counts as on schedule only if it was done
-before the next market open, at 9:30 New York time.
+Run it at 20:30 New York time or later. Massive writes that a day opens to the free plan at 20:15.
+That was right on the one evening it was watched, 29 December 2026: refused at 20:14, open at 20:15
+with all 105 companies.
+
+An earlier run does no harm: it says NOT READY YET, turns amber and leaves the day for the next run.
+It asks again until the next market open, at 9:30 New York time. After that a day still missing is
+red. So start it a few times: a run that has nothing left to do changes nothing and takes a few
+minutes at most. The earliest time is `ready_time` in [settings.toml](../config/settings.toml).
+
+If the computer was off, the next run catches up. Those days are marked "caught up". A day counts as
+"on schedule" only if it was done before the next market open.
 
 launchd uses the computer's own clock. Outside the US, choose a time that is late enough both in
 summer and in winter, because New York changes its clocks.
@@ -17,7 +24,7 @@ summer and in winter, because New York changes its clocks.
 
 1. Run it by hand first, because the first load takes about two hours. Then read `output/massive/status.txt`.
 2. Save the text below as `~/Library/LaunchAgents/local.market-desk.plist`. Replace `/PATH/TO` in
-   all four places, and set the hour and minute.
+   all four places, and set the hours and minutes.
 3. Load it: `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.market-desk.plist`
 4. Try it at once: `launchctl kickstart gui/$(id -u)/local.market-desk`, then read `status.txt`.
 
@@ -36,7 +43,11 @@ To stop it for good: `launchctl bootout gui/$(id -u)/local.market-desk`, then de
     <string>--source</string><string>massive</string>
   </array>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>45</integer></dict>
+  <array>
+    <dict><key>Hour</key><integer>20</integer><key>Minute</key><integer>45</integer></dict>
+    <dict><key>Hour</key><integer>22</integer><key>Minute</key><integer>45</integer></dict>
+    <dict><key>Hour</key><integer>6</integer><key>Minute</key><integer>45</integer></dict>
+  </array>
   <key>StandardOutPath</key><string>/PATH/TO/market-control-desk/output/launchd.log</string>
   <key>StandardErrorPath</key><string>/PATH/TO/market-control-desk/output/launchd.log</string>
 </dict>

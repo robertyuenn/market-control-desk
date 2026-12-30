@@ -68,6 +68,7 @@ class PriceSource(Protocol):
 
     name: str
     batch_days: int
+    known: list[Event]  # splits and spin-offs a person checked
 
     def earliest(self) -> date:
         """The oldest day this source can give."""
@@ -89,6 +90,7 @@ class SampleSource:
     missing: set[tuple[str, date]] = field(default_factory=set)
     changed: dict[tuple[str, date], float] = field(default_factory=dict)
     splits: dict[tuple[str, date], float] = field(default_factory=dict)
+    known: list[Event] = field(default_factory=list)
     down: bool = False
     late: date | None = None  # a day that is not out yet
     _paths: dict[str, dict[date, Bar]] = field(default_factory=dict)
@@ -147,8 +149,8 @@ class SampleSource:
 class MassiveSource:
     """Closing prices, splits and dividends from Massive, on the free plan Stocks Basic.
 
-    Written from Massive's documentation (read on 30 December 2026) and tested on made-up replies in
-    the documented format. It has NOT been tried with a real key.
+    Written from Massive's documentation (read on 30 December 2026). The first real load, on
+    29 December 2026 New York time, covered 497 days. The tests use made-up replies.
 
     One call gives every US share for one day, so a day costs one call. The free plan allows five
     calls a minute and reaches two years back, counted from the moment of the call.
@@ -172,7 +174,7 @@ class MassiveSource:
         today: Callable[[], date] = lambda: datetime.now(NEW_YORK).date(),
         known: Iterable[Event] = (),
     ):
-        self._known = list(known)
+        self.known = list(known)
         self._headers = {"Authorization": f"Bearer {key}"}
         self._get, self._wait, self._clock, self._today = get, wait, clock, today
         self._last_call: float | None = None
@@ -268,7 +270,7 @@ class MassiveSource:
             key = (row["ticker"], date.fromisoformat(row["ex_dividend_date"]))
             # two different dividends on one ex-date are added; the same record twice is not
             dividends.setdefault(key, {})[row["id"]] = row["cash_amount"]
-        mine = [e for e in self._known if e.symbol in symbols and first <= e.day <= last]
+        mine = [e for e in self.known if e.symbol in symbols and first <= e.day <= last]
         splits.update({(e.symbol, e.day): e.split for e in mine})
         spinoffs = [
             Action(e.symbol, e.day, "spinoff", e.child_per_share * self._child_close(e))

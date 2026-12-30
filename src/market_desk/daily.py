@@ -155,6 +155,7 @@ class DailyRun:
     def _save_actions(self, result: RunResult, first: date, last: date) -> None:
         """Splits, dividends and spin-offs, from some weeks back, because some are reported late."""
         first = max(self.start, first - timedelta(days=self.settings["prices"]["action_days"]))
+        first = min([first, *self._events_not_held(last)])
         for action in self.source.actions(self.symbols, first, last):
             amount = require_number(action.amount, f"{action.symbol} {action.kind}", positive=True)
             if action.kind == "split" and not is_simple(amount):
@@ -166,6 +167,21 @@ class DailyRun:
                 self._log("problem", problem)
                 continue
             self.store.save_action(action.symbol, str(action.day), action.kind, amount, self.run)
+
+    def _events_not_held(self, last: date) -> list[date]:
+        """Days of checked events that the store has wrongly or not at all, however long ago."""
+        splits, spinoffs = self.store.actions("split"), self.store.actions("spinoff")
+        oldest = max(self.start, self.source.earliest())
+        return [
+            event.day
+            for event in self.source.known
+            if event.symbol in self.symbols
+            and oldest <= event.day <= last
+            and (
+                splits.get((event.symbol, str(event.day)), 1.0) != event.split
+                or (event.child and (event.symbol, str(event.day)) not in spinoffs)
+            )
+        ]
 
     def _judge_all(self, result: RunResult, pending: list[date]) -> None:
         if not pending:
