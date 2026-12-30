@@ -6,9 +6,9 @@ chose, checks them, and says plainly when something is missing, late or odd.
 **Read this first**
 
 - **The portfolio is simulated.** No real money. Its amounts and trades are invented.
-- **Stage 3 of 3 has begun.** The local web page exists. The valuation of the five research
-  companies and the month-end pack do not. The official count of planted
+- **The three stages are built, but nothing official has started.** The official count of planted
   errors opens on 11 January 2027. Until then the book is a trial that does not count.
+- **The valuation has no view in it.** Its assumptions are blank until the owner fills them in.
 - **The prices in the demo are invented** and marked SAMPLE. The figures from SEC filings are real.
 - **It was built with an AI assistant**, which wrote most of the code and documents. The daily
   numbers themselves use no AI: every figure comes from a filing or from arithmetic you can read.
@@ -26,6 +26,20 @@ only.
 
 The first run takes a minute or two, because it reads 105 companies from `data.sec.gov`. Run it
 again on the same day and nothing changes. `./demo.sh --no-sec` leaves the SEC part out.
+
+After that, two more programs can run. Both use what the daily run wrote:
+
+```bash
+.venv/bin/python run_month_end.py --source sample
+```
+
+```bash
+.venv/bin/python run_valuation.py
+```
+
+The first writes a three-page PDF of the last full month: P&L and causes, breaks and score, and data
+quality. The commentary and the sign-off are blank for a person. The second writes an Excel workbook
+of the five research companies. Its yellow cells are blank, so its results are blank too.
 
 ## What one run does
 
@@ -87,6 +101,20 @@ depending on the check. **These numbers are high because one author wrote the da
 the checks.** They show that the parts fit together, not how the checks would do on a real desk. See
 [detection-results.md](docs/detection-results.md).
 
+## AFFO of the five research companies
+
+AFFO is not in the SEC's structured data. So 98 rows were copied from the companies' releases for the
+third quarter of 2026 into [affo_2026q3.csv](config/affo_2026q3.csv), each with its link.
+
+- The lines add up to every printed total. Crown Castle's rounded lines miss by USD 1 million, which
+  rounding allows. AFFO divided by the shares gives every printed amount per share.
+- **They were read once, by an AI assistant.** The column for a second reader is empty.
+- American Tower's own site refused the reader, so its release was read at nasdaq.com.
+- The five definitions differ, so the amounts should not be compared without the lines behind them.
+
+The desk also flagged Crown Castle's low operating cash flow. The reason is in
+[cci-q3-2026-cash-flow.md](docs/cci-q3-2026-cash-flow.md).
+
 ## What was checked
 
 - 51 numbers from 15 companies were read from company documents and compared: all agree. 33 of them
@@ -95,6 +123,9 @@ the checks.** They show that the parts fit together, not how the checks would do
   `run_hand_check.py`.
 - Every P&L line of the demo's independent record was worked out again by a separate script that shares
   no code with the project: 1,525 lines, no difference.
+- The workbook was filled in with test values and compared with a separate calculation: no difference.
+  It has 406 formulas and no error.
+- The month-end report stops if the month does not add up in four ways.
 - The tests need no network: `.venv/bin/python -m pytest` and `.venv/bin/ruff check .`
 
 ## Limits
@@ -150,6 +181,8 @@ the checks.** They show that the parts fit together, not how the checks would do
 | `src/market_desk/page.py`, `page.css`, `page.js` | The local web page |
 | `run_compare_closes.py` | Optional. Compares official closes, if somebody types some in, with the provider's |
 | `src/market_desk/reconcile.py` | Explains the difference of one day, line by line |
+| `src/market_desk/affo.py`, `workbook.py`, `run_valuation.py` | AFFO lines and the valuation workbook |
+| `src/market_desk/month_end.py`, `month_pdf.py`, `run_month_end.py` | The month-end report |
 | `run_measure.py` | Measures the ten checks on many invented markets |
 | `config/` | Companies, tags, limits, portfolio and rules |
 | `docs/schedule.md` | How to run it every day. Nothing is installed for you |

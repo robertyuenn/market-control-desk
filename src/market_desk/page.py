@@ -10,6 +10,7 @@ from collections import Counter
 from html import escape
 from pathlib import Path
 
+from market_desk.affo import LINK_STARTS, QUARTER_END, check_totals, load_items, one
 from market_desk.daily import GREEN, RED, RunResult
 from market_desk.report import RUN_WORDS, SAMPLE_WARNING, break_words, write_whole
 from market_desk.settings import Company
@@ -144,7 +145,7 @@ def _reason(text: str) -> str:
 
 
 def _link(url: str, words: str) -> str:
-    if not url.startswith("https://www.sec.gov/"):
+    if not url.startswith(("https://www.sec.gov/", *LINK_STARTS)):
         return escape(words)
     return f'<a href="{escape(url)}" rel="noreferrer">{escape(words)}</a>'
 
@@ -281,7 +282,8 @@ def _difference(folder: Path, last: dict) -> str:
         rows,
         {3, 4, 5},
     )
-    return f"""<p class="soft">In USD. Plus: the desk shows too much. A difference counts on the day it appears, and
+    return f"""<p class="soft">In USD. Plus: the desk shows too much.
+A difference counts on the day it appears, and
 counts the other way on the day it goes. So a day can differ a lot with few breaks still
 open.</p>{table}"""
 
@@ -337,7 +339,8 @@ def _valuation(folder: Path, companies: list[Company]) -> str:
         if row["ticker"] in names and row["period"] == "year" and row["figure"] in VALUATION:
             latest[row["ticker"], row["figure"]] = row  # the rows are in order of time
     if not latest:
-        return '<h2 id="valuation">Valuation</h2><p>No SEC figures are held yet.</p>'
+        none = '<h2 id="valuation">Valuation</h2><p>No SEC figures are held yet.</p>'
+        return none + _affo(names)
 
     def cell(ticker: str, figure: str) -> str:
         row = latest.get((ticker, figure))
@@ -352,7 +355,6 @@ def _valuation(folder: Path, companies: list[Company]) -> str:
     rows = [
         [words, *(cell(ticker, figure) for ticker in names)] for figure, words in VALUATION.items()
     ]
-    rows.append(["AFFO", *("not filled in" for _ in names)])
     table = _table(
         ["USD million, last full year", *(f"{t}<br>{ends[t]}" for t in names)],
         rows,
@@ -361,8 +363,36 @@ def _valuation(folder: Path, companies: list[Company]) -> str:
     return f"""<h2 id="valuation">Valuation</h2>
 <p>Five companies for deeper research. <b>The view and the conclusion are left blank on
 purpose.</b></p>{table}
-<p class="soft">AFFO is not part of the SEC's structured data, and each company defines it in its
-own way. It will be copied from each company's filing with a link for every number.</p>"""
+{_affo(names)}"""
+
+
+def _affo(names: list[str]) -> str:
+    """AFFO as each company printed it. The lines behind it are in the workbook."""
+    items = load_items("affo")
+    held = {item.ticker for item in items}
+    fits = {name: all(c.fits for c in check_totals(items) if c.ticker == name) for name in names}
+
+    def cell(name: str, part: str, look: str, divide: float) -> str:
+        if name not in held:
+            return "not filled in"
+        item = one(items, name, part)
+        return _link(item.link, format(item.value / divide, look))
+
+    table = _table(
+        [f"Quarter to {QUARTER_END}", *names],
+        [
+            ["AFFO, USD million", *(cell(name, "affo", ",.0f", 1000) for name in names)],
+            ["AFFO for one share, USD", *(cell(name, "per_share", ".2f", 1) for name in names)],
+            ["Lines add up to it", *("yes" if fits[name] else "<b>NO</b>" for name in names)],
+        ],
+        set(range(1, len(names) + 1)),
+    )
+    second = all(item.second_reader for item in items)
+    read = "Read twice." if second else "<b>Read once, by an AI assistant. Not yet read twice.</b>"
+    return f"""<h3>AFFO</h3><p class="soft">{read} AFFO is not in the SEC's structured data, and the
+five companies define it in five ways, so do not compare the amounts without the lines behind them.
+The workbook has every line with its link. AMT's release was read at nasdaq.com, because the
+company's own site refused the reader.</p>{table}"""
 
 
 # --- the chart ---

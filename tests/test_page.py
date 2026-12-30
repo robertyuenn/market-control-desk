@@ -9,6 +9,7 @@ import pytest
 from helpers import new_york
 from test_portfolio import NAMES_HELD, PLAN, go
 
+from market_desk.affo import LINK_STARTS
 from market_desk.book_report import write_book
 from market_desk.daily import AMBER, GREEN, RED, RunResult
 from market_desk.errors import DeskError
@@ -47,7 +48,8 @@ def test_the_page_shows_the_numbers_of_the_tables(page):
 
 def test_it_loads_nothing_from_the_internet_and_gives_no_rating(page):
     text = page()
-    assert not re.search(r'(src|href)="(?!#|https://www\.sec\.gov/)', text)
+    links = re.findall(r'(?:src|href)="([^"]*)"', text)
+    assert links and all(x.startswith(("#", "https://www.sec.gov/", *LINK_STARTS)) for x in links)
     assert "@import" not in text and "url(" not in text and "fetch(" not in text
     assert not re.search(r"\b(buy|sell|hold|target price|undervalued|outperform)\b", text, re.I)
 
@@ -127,3 +129,10 @@ def test_the_chart_holds_every_column_inside_its_frame(values):
 def test_the_portfolio_names_are_all_followed():
     assert set(NAMES_HELD) <= {one.ticker for one in load_companies()}
     assert PLAN.portfolio["official_start"] == "2027-01-11"
+
+
+def test_affo_is_shown_with_a_link_and_is_not_called_checked_twice(page):
+    text = page()
+    affo = text.split("<h3>AFFO</h3>")[1].split("</table>")[0]
+    assert "Read once, by an AI assistant. Not yet read twice." in affo
+    assert affo.count("<a href=") == 10 and "NO</b>" not in affo and "nasdaq.com" in affo

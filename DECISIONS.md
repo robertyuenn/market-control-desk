@@ -157,4 +157,34 @@ be invented on both sides. The sister project already covers options.
 | The difference of the day is explained line by line: new, moving and closed breaks, small closes, rounding | A break that closes gives its effect back, so the total cannot be read from the open breaks | Applied |
 | On real prices the screen shows counts and percentages only | An AI assistant may read the screen. Two amounts per share and one day's results were once shown that way | Applied |
 | A run that stops writes a red page, and a page older than four days says so | An old green page would be worse than none | Applied |
-| No rating, target price or view. AFFO shows "not filled in" | The view is the owner's. AFFO is not in the SEC's structured data | Applied |
+| No rating, target price or view | The view is the owner's | Applied |
+
+## Valuation workbook (stage 3)
+
+| Choice | Reason | Status |
+|---|---|---|
+| AFFO is copied by hand from each company's release, one link a figure, and added up again by the program | It is not in the SEC's structured data. A sum that does not fit is shown, never repaired | Applied |
+| The figures are called "read once" until a second reader has signed each row | The same reader cannot check itself | Applied |
+| AMT's release was read at nasdaq.com | The company's own site refused the reader (HTTP 403). This was not worked around | Applied |
+| Two methods: next year's AFFO times a multiple, and five years of AFFO at today's value as a check | Simple, and each part can be explained | Proposed, **the owner decides** |
+| Three scenarios that change only revenue growth, the interest rate and the multiple | These matter most for companies with much debt and long contracts | Proposed, **the owner decides** |
+| AFFO of 2026 is the middle of the company's own outlook. DLR gives none, so its last four quarters are used, less the net promote fee of the second quarter | One quarter times four would carry one-off effects | Proposed |
+| The adjustments are put into nine groups | The companies use different words for the same thing. The printed words stay beside them | Proposed |
+| Every assumption is blank, and a workbook that has been begun is never replaced | The assumptions are the owner's work | Applied |
+
+## Month-end report (stage 3)
+
+| Choice | Reason | Status |
+|---|---|---|
+| A PDF of three pages | Easy to send and print | Proposed |
+| Nothing is written unless four sums fit: value, causes, companies and reasons for the difference | A report that does not add up should not exist | Applied |
+| The score is of the whole count, not of the month | An error can start in one month and end in the next | Proposed |
+| The commentary and sign-off are blank | They are a person's work | Applied |
+
+## Libraries
+
+| Library | Why |
+|---|---|
+| `openpyxl` | Writes the Excel workbook with live formulas |
+| `reportlab` | Draws the PDF without a browser |
+| `certifi`, `pytest`, `ruff` | Safe connections, tests, tidy code |
