@@ -1,0 +1,143 @@
+"""The unattended run: repeatable, catches up, and never hides a bad day."""
+
+from datetime import date
+
+import pytest
+from helpers import ONE, TWO, new_york, open_store, settings
+
+from market_desk.daily import DailyRun
+from market_desk.prices import Bar, SampleSource
+from market_desk.report import status_text
+
+COMPANIES = [ONE, TWO]
+EVENING = "2026-12-{:02}T19:00"
+
+
+def run(store, source, when, companies=COMPANIES):
+    return DailyRun(store, source, companies, settings(), new_york(when), None).go()
+
+
+def colours(store):
+    return {day: status[0] for day, status in store.day_statuses().items()}
+
+
+def test_running_twice_gives_the_same_data(tmp_path):
+    store = open_store(tmp_path)
+    first = run(store, SampleSource(), EVENING.format(16))
+    code = store.fingerprint()
+    second = run(store, SampleSource(), EVENING.format(16))
+    assert (first.colour, len(first.days)) == ("green", 12)
+    assert (second.colour, second.days) == ("green", [])
+    assert store.fingerprint() == code
+
+
+def test_a_five_day_gap_ends_with_the_same_prices_as_daily_runs(tmp_path):
+    daily, late = open_store(tmp_path / "daily"), open_store(tmp_path / "late")
+    for day in (16, 17, 18, 21, 22, 23, 24, 28):
+        run(daily, SampleSource(), EVENING.format(day))
+    run(late, SampleSource(), EVENING.format(16))
+    result = run(late, SampleSource(), EVENING.format(24))
+    query = "SELECT symbol, day, version, close, volume FROM price ORDER BY 1, 2, 3"
+    run(late, SampleSource(), EVENING.format(28))
+    assert late.db.execute(query).fetchall() == daily.db.execute(query).fetchall()
+    assert colours(late) == colours(daily)
+    assert "2026-12-25" not in colours(late)
+    assert [(str(day.day), day.timing) for day in result.days] == [
+        ("2026-12-17", "caught up"),
+        ("2026-12-18", "caught up"),
+        ("2026-12-21", "caught up"),
+        ("2026-12-22", "caught up"),
+        ("2026-12-23", "caught up"),
+        ("2026-12-24", "on schedule"),
+    ]
+    assert daily.day_statuses()["2026-12-18"][1] == "on schedule"
+
+
+def test_a_missing_price_is_red_until_it_arrives(tmp_path):
+    store = open_store(tmp_path)
+    hole = SampleSource(missing={("TWO", date(2026, 12, 16))})
+    result = run(store, hole, EVENING.format(16))
+    assert result.colour == "red"
+    assert result.days[-1].reasons == ["no price for TWO"]
+    assert "STATUS: RED" in status_text(result, {}, store.day_statuses())
+    after = run(store, SampleSource(), EVENING.format(17))
+    assert after.colour == "green"
+    history = store.db.execute(
+        "SELECT colour, timing FROM day_status WHERE day = '2026-12-16' ORDER BY id"
+    ).fetchall()
+    assert history == [("red", "on schedule"), ("green", "caught up")]
+
+
+def test_a_dead_source_turns_every_open_day_red(tmp_path):
+    store = open_store(tmp_path)
+    run(store, SampleSource(), EVENING.format(16))
+    result = run(store, SampleSource(down=True), EVENING.format(18))
+    assert result.colour == "red"
+    assert [day.colour for day in result.days] == ["red", "red"]
+    assert run(store, SampleSource(), EVENING.format(18)).colour == "green"
+
+
+def test_a_corrected_close_is_kept_beside_the_old_one(tmp_path):
+    store = open_store(tmp_path)
+    run(store, SampleSource(), EVENING.format(16))
+    old = store.prices_on("2026-12-15")["ONE"][0]
+    fixed = SampleSource(changed={("ONE", date(2026, 12, 15)): 99.0})
+    result = run(store, fixed, EVENING.format(17))
+    assert (result.price_corrections, result.colour) == (1, "amber")
+    assert store.corrections() == [("price", "ONE 2026-12-15", old, 99.0)]
+    colour, timing, reasons = store.day_statuses()["2026-12-15"]
+    assert (colour, timing) == ("amber", "caught up")
+    assert "corrected" in reasons[0]
+    code = store.fingerprint()
+    run(store, fixed, EVENING.format(17))
+    assert store.fingerprint() == code
+
+
+def test_a_split_is_no_jump_but_the_same_fall_without_one_is(tmp_path):
+    day = date(2026, 12, 16)
+    split = SampleSource(splits={("ONE", day): 4.0})
+    assert run(open_store(tmp_path / "a"), split, EVENING.format(16)).colour == "green"
+    fallen = split._path("ONE", day)[day].close
+    silent = SampleSource(changed={("ONE", day): fallen})
+    result = run(open_store(tmp_path / "b"), silent, EVENING.format(16))
+    assert result.colour == "amber"
+    assert "ONE moved -7" in result.days[-1].reasons[0]
+
+
+@pytest.mark.parametrize("close", [0.0, -5.0, float("nan"), None])
+def test_an_impossible_price_is_never_stored(tmp_path, close):
+    store = open_store(tmp_path)
+    source = SampleSource(changed={("ONE", date(2026, 12, 16)): close})
+    result = run(store, source, EVENING.format(16))
+    assert result.colour == "red"
+    assert "ONE" not in store.prices_on("2026-12-16")
+
+
+def test_a_price_on_a_holiday_is_a_problem(tmp_path):
+    source = SampleSource()
+    real = source.bars
+    source.bars = lambda *a: [*real(*a), Bar("ONE", date(2026, 12, 25), 10.0, 1.0)]
+    result = run(open_store(tmp_path), source, EVENING.format(28))
+    assert result.colour == "red"
+    assert "market was closed" in result.problems[0]
+
+
+def test_before_the_close_only_the_day_before_is_done(tmp_path):
+    result = run(open_store(tmp_path), SampleSource(), "2026-12-16T15:00")
+    assert result.target == date(2026, 12, 15)
+
+
+def test_a_company_listed_later_is_not_missing_before(tmp_path):
+    from dataclasses import replace
+
+    new = replace(TWO, price_from="2026-12-10")
+    early = {("TWO", date(2026, 12, day)) for day in range(1, 10)}
+    result = run(open_store(tmp_path), SampleSource(missing=early), EVENING.format(16), [ONE, new])
+    assert result.colour == "green"
+
+
+def test_a_run_that_died_is_reported_by_the_next_one(tmp_path):
+    store = open_store(tmp_path)
+    store.log("dead-run", "", "start")
+    assert run(store, SampleSource(), EVENING.format(16)).unfinished == ["dead-run"]
+    assert run(store, SampleSource(), EVENING.format(16)).unfinished == []

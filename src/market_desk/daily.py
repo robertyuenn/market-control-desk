@@ -1,0 +1,213 @@
+"""One unattended run: catch up on trading days, refresh SEC data, and say how it went.
+
+Running it again changes nothing if nothing changed outside. A day turns red when a price is
+missing or wrong, or when the SEC part failed on that run. Red days are tried again next time.
+"""
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from market_desk.errors import DeskError, require_number
+from market_desk.prices import Bar, PriceSource
+from market_desk.sec_client import SecClient
+from market_desk.sec_load import SecNews, refresh
+from market_desk.sessions import NEW_YORK, is_session, last_ready, next_open, sessions
+from market_desk.settings import Company
+from market_desk.store import Store
+
+GREEN, AMBER, RED = "green", "amber", "red"
+
+
+@dataclass
+class DayResult:
+    """How one trading day ended."""
+
+    day: date
+    colour: str
+    timing: str  # "on schedule", or "caught up" when done after the market opened again
+    reasons: list[str]
+
+
+@dataclass
+class RunResult:
+    """Everything the status page needs to say."""
+
+    run: str
+    now: datetime
+    source: str
+    target: date
+    days: list[DayResult] = field(default_factory=list)
+    problems: list[str] = field(default_factory=list)
+    price_corrections: int = 0
+    news: SecNews | None = None
+    unfinished: list[str] = field(default_factory=list)
+
+    @property
+    def colour(self) -> str:
+        if self.problems or any(day.colour == RED for day in self.days):
+            return RED
+        return AMBER if any(day.colour == AMBER for day in self.days) else GREEN
+
+
+class DailyRun:
+    """Holds the parts of one run. Call go()."""
+
+    def __init__(
+        self,
+        store: Store,
+        source: PriceSource,
+        companies: list[Company],
+        settings: dict,
+        now: datetime,
+        sec: SecClient | None = None,
+        tags: set[str] | None = None,
+    ):
+        self.store, self.source, self.companies = store, source, companies
+        self.settings, self.now, self.sec, self.tags = settings, now, sec, tags or set()
+        self.symbols = [company.ticker for company in companies]
+        self.run = f"{now.astimezone(NEW_YORK):%Y%m%d-%H%M%S}"
+        self.bad: dict[date, list[str]] = {}
+
+    def go(self) -> RunResult:
+        """Do the whole run. Data errors end up in the result, not as a crash."""
+        prices = self.settings["prices"]
+        target = last_ready(self.now, prices["ready_minutes"])
+        result = RunResult(self.run, self.now, self.source.name, target)
+        result.unfinished = self.store.unfinished_runs()
+        self._log("start", f"source {self.source.name}, target {target}")
+
+        if self.sec:
+            self._sec(result)
+        held = self.store.day_statuses()
+        every = sessions(prices["start"], target)
+        pending = [day for day in every if held.get(str(day), (RED,))[0] == RED]
+        window = every[-prices["recheck_sessions"] :]
+        self._prices(result, pending, sorted({*pending, *window}))
+        self.store.commit()
+        self._log("end", result.colour)
+        return result
+
+    def _log(self, event: str, detail: str) -> None:
+        self.store.log(self.run, self.now.isoformat(timespec="seconds"), event, detail)
+
+    # --- SEC ---
+
+    def _sec(self, result: RunResult) -> None:
+        since = str(self.settings["facts"]["from"])
+        try:
+            news = refresh(self.store, self.sec, self.companies, self.tags, since, self.run)
+        except DeskError as error:
+            result.problems.append(f"SEC data: {error}")
+        else:
+            result.news = news
+            result.problems += [f"SEC data: {error}" for error in news.errors]
+        for problem in result.problems:
+            self._log("problem", problem)
+
+    # --- prices ---
+
+    def _prices(self, result: RunResult, pending: list[date], wanted: list[date]) -> None:
+        if not wanted:
+            return
+        first, last = wanted[0], wanted[-1]
+        try:
+            bars = self.source.bars(self.symbols, first, last)
+            actions = self.source.actions(self.symbols, first, last)
+        except DeskError as error:
+            result.problems.append(f"Prices: {error}")
+            self._log("problem", f"Prices: {error}")
+            for day in pending:
+                self._finish(result, day, [f"prices not received: {error}"], [])
+            return
+        for action in actions:
+            if action.amount > 0:
+                self.store.save_action(
+                    action.symbol, str(action.day), action.kind, action.amount, self.run
+                )
+        self._save_bars(result, bars, set(wanted))
+        if not pending:
+            return
+        before = self.store.last_prices_before(str(pending[0]))
+        for day in sessions(pending[0], pending[-1]):
+            held = self.store.prices_on(str(day))
+            if day in pending:
+                self._judge(result, day, held, before)
+            before.update({symbol: (str(day), *price) for symbol, price in held.items()})
+
+    def _save_bars(self, result: RunResult, bars: list[Bar], wanted: set[date]) -> None:
+        """Store usable prices. Write down the unusable ones; they are never stored."""
+        seen: dict[tuple[str, date], float] = {}
+        corrected: dict[date, list[str]] = {}
+        for bar in bars:
+            if bar.day not in wanted:
+                if not is_session(bar.day):
+                    problem = f"{bar.symbol} has a price for {bar.day}, when the market was closed"
+                    result.problems.append(problem)
+                continue
+            try:
+                close = require_number(bar.close, f"{bar.symbol} close", positive=True)
+                volume = require_number(bar.volume, f"{bar.symbol} volume")
+            except DeskError as error:
+                self.bad.setdefault(bar.day, []).append(str(error))
+                continue
+            if seen.setdefault((bar.symbol, bar.day), close) != close:
+                self.bad.setdefault(bar.day, []).append(f"{bar.symbol} has two different closes")
+                continue
+            old = self.store.save_price(bar.symbol, str(bar.day), close, volume, self.run)
+            if old is not None:
+                note = f"{bar.symbol} close corrected from {old:,.2f} to {close:,.2f}"
+                corrected.setdefault(bar.day, []).append(note)
+        result.price_corrections = sum(len(notes) for notes in corrected.values())
+        for day, notes in sorted(corrected.items()):
+            self._mark_corrected(result, day, notes)
+
+    def _mark_corrected(self, result: RunResult, day: date, notes: list[str]) -> None:
+        """A finished day whose close changed turns amber. How it was first timed stays."""
+        held = self.store.day_statuses().get(str(day))
+        if held is None or held[0] == RED:
+            return  # the day is about to be judged anyway
+        reasons = [*held[2], *notes]
+        self.store.add_day_status(str(day), AMBER, held[1], reasons, self.run)
+        result.days.append(DayResult(day, AMBER, held[1], reasons))
+
+    def _judge(self, result: RunResult, day: date, held: dict, before: dict) -> None:
+        """Decide the colour of one day from the prices held for it and the ones before."""
+        errors = list(self.bad.get(day, []))
+        expected = [one.ticker for one in self.companies if one.price_from <= str(day)]
+        missing = [symbol for symbol in expected if symbol not in held]
+        if len(missing) == len(expected):
+            errors.append("no prices at all: an unplanned market closure, or the source failed")
+        elif missing:
+            errors.append(f"no price for {', '.join(missing)}")
+        self._finish(result, day, errors, self._warnings(day, held, before))
+
+    def _warnings(self, day: date, held: dict, before: dict) -> list[str]:
+        """Prices that are possible but need a second look."""
+        warnings = []
+        splits = self.store.actions("split")
+        limit = self.settings["prices"]["jump_share"]
+        for symbol, (close, volume) in sorted(held.items()):
+            if symbol not in before:
+                continue
+            then, old_close, old_volume = before[symbol]
+            ratio = 1.0
+            for (who, when), amount in splits.items():
+                if who == symbol and then < when <= str(day):
+                    ratio *= amount
+            move = close * ratio / old_close - 1
+            if abs(move) > limit:
+                warnings.append(f"{symbol} moved {move:+.0%} from {then}, after any split")
+            if close == old_close and volume in (0, old_volume):
+                warnings.append(f"{symbol} has the same close and volume as {then}: stale?")
+        return warnings
+
+    def _finish(self, result: RunResult, day: date, errors: list[str], warnings: list[str]):
+        colour = RED if errors else AMBER if warnings else GREEN
+        if day == result.target and result.problems and not errors:
+            colour, errors = RED, [*result.problems]
+        timing = "on schedule" if self.now < next_open(day) else "caught up"
+        reasons = [*errors, *warnings]
+        result.days.append(DayResult(day, colour, timing, reasons))
+        held = self.store.day_statuses().get(str(day))
+        if held is None or held[0] != colour or held[2] != reasons:
+            self.store.add_day_status(str(day), colour, timing, reasons, self.run)

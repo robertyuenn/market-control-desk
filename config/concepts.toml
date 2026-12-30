@@ -1,0 +1,97 @@
+# How each figure is picked. Tags are tried in this order. A lower tag is never used for a company
+# where it has been seen to differ from a higher one: it would be only part of the figure.
+# kind: "instant" is a balance on one day, "flow" is an amount over a period.
+
+[revenue]
+kind = "flow"
+tags = [
+  "Revenues",
+  "RevenueFromContractWithCustomerExcludingAssessedTax",
+  "RevenueFromContractWithCustomerIncludingAssessedTax",
+  "SalesRevenueNet",
+]
+
+[net_income_total]            # includes the part that belongs to minority interests
+kind = "flow"
+tags = ["ProfitLoss"]
+
+[net_income_parent]           # the part that belongs to the company's own shareholders
+kind = "flow"
+tags = ["NetIncomeLoss"]
+
+[operating_income]
+kind = "flow"
+not_for = ["HON"]             # Honeywell puts its segment profit under this tag
+tags = ["OperatingIncomeLoss"]
+
+[cash_from_operations]
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInOperatingActivities",
+  "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations",
+]
+
+[cash_from_investing]
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInInvestingActivities",
+  "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations",
+]
+
+[cash_from_financing]
+kind = "flow"
+tags = [
+  "NetCashProvidedByUsedInFinancingActivities",
+  "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations",
+]
+
+[capex]
+kind = "flow"
+tags = [
+  "PaymentsToAcquirePropertyPlantAndEquipment",
+  "PaymentsToAcquireProductiveAssets",
+  "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+  "PaymentsToDevelopRealEstateAssets",      # Digital Realty: improvements to its data centres
+]
+
+[eps_diluted]
+kind = "flow"
+unit = "USD/shares"
+additive = false              # quarters of a per-share figure do not add up to the year
+tags = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted"]
+
+[diluted_shares]
+kind = "flow"
+unit = "shares"
+additive = false
+tags = [
+  "WeightedAverageNumberOfDilutedSharesOutstanding",
+  "WeightedAverageNumberOfShareOutstandingBasicAndDiluted",
+]
+
+[assets]
+kind = "instant"
+tags = ["Assets"]
+
+[liabilities]
+kind = "instant"
+tags = ["Liabilities"]
+
+[equity_total]                # includes minority interests
+kind = "instant"
+tags = ["StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"]
+
+[equity_parent]
+kind = "instant"
+tags = ["StockholdersEquity"]
+
+[cash]
+kind = "instant"
+tags = ["CashAndCashEquivalentsAtCarryingValue"]
+
+[cash_in_cash_flow]           # the closing balance of the cash flow statement
+kind = "instant"
+tags = [
+  "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
+  "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalentsIncludingDisposalGroupAndDiscontinuedOperations",
+]

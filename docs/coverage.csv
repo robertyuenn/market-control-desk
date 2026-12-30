@@ -1,0 +1,106 @@
+ticker,company,latest_report,period_end,filed,found,worked_out,missing,missing_figures,flags_latest_report,flag_types,waiting,link
+AAPL,Apple Inc.,10-K,2026-09-26,2026-11-03,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.htm
+ABNB,"Airbnb, Inc.",10-Q,2026-09-30,2026-11-05,14,0,2,capex eps_diluted,0,,,https://www.sec.gov/Archives/edgar/data/1559720/000155972026000032/0001559720-26-000032-index.htm
+ADBE,ADOBE INC.,10-Q,2026-08-28,2026-09-22,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/796343/000079634326000156/0000796343-26-000156-index.htm
+ADI,ANALOG DEVICES INC,10-K,2026-10-31,2026-11-24,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/6281/000000628126000089/0000006281-26-000089-index.htm
+ADP,AUTOMATIC DATA PROCESSING INC,10-Q,2026-09-30,2026-10-30,15,0,1,operating_income,1,tag_change,,https://www.sec.gov/Archives/edgar/data/8670/000000867026000044/0000008670-26-000044-index.htm
+ADSK,"Autodesk, Inc.",10-Q,2026-10-31,2026-11-25,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/0000769397-26-000071-index.htm
+AMAT,APPLIED MATERIALS INC,10-K,2026-10-25,2026-12-11,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/6951/000162828026078645/0001628280-26-078645-index.htm
+AMD,ADVANCED MICRO DEVICES INC,10-Q,2026-09-26,2026-11-04,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/2488/000000248826000191/0000002488-26-000191-index.htm
+AMGN,AMGEN INC,10-Q,2026-09-30,2026-11-04,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/318154/000031815426000155/0000318154-26-000155-index.htm
+AMT,American Tower,10-Q,2026-09-30,2026-10-27,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1053507/000105350726000157/0001053507-26-000157-index.htm
+AMZN,AMAZON COM INC,10-Q,2026-09-30,2026-10-30,15,1,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1018724/000101872426000040/0001018724-26-000040-index.htm
+ANET,"Arista Networks, Inc.",10-Q,2026-09-30,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1596532/000159653226000254/0001596532-26-000254-index.htm
+APP,AppLovin Corp,10-Q,2026-09-30,2026-11-04,15,0,1,capex,1,jump,,https://www.sec.gov/Archives/edgar/data/1751008/000175100826000069/0001751008-26-000069-index.htm
+AVGO,Broadcom Inc.,10-K,2026-11-01,2026-12-16,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1730168/000173016826000094/0001730168-26-000094-index.htm
+BKNG,Booking Holdings Inc.,10-Q,2026-09-30,2026-11-03,15,0,1,net_income_total,0,,,https://www.sec.gov/Archives/edgar/data/1075531/000107553126000045/0001075531-26-000045-index.htm
+CCI,Crown Castle,10-Q,2026-09-30,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1051470/000105147026000090/0001051470-26-000090-index.htm
+CDNS,CADENCE DESIGN SYSTEMS INC,10-Q,2026-09-30,2026-10-28,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/813672/000081367226000121/0000813672-26-000121-index.htm
+CEG,Constellation Energy Corp,10-Q,2026-09-30,2026-11-09,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1868275/000186827526000119/0001868275-26-000119-index.htm
+CHTR,"CHARTER COMMUNICATIONS, INC.",10-Q,2026-09-30,2026-11-06,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1091667/000109166726000073/0001091667-26-000073-index.htm
+CMCSA,COMCAST CORP,10-Q,2026-09-30,2026-10-22,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1166691/000162828026066863/0001628280-26-066863-index.htm
+COST,COSTCO WHOLESALE CORP,10-Q,2026-11-22,2026-12-16,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/909832/000090983226000185/0000909832-26-000185-index.htm
+CPRT,COPART INC,10-Q,2026-10-31,2026-12-09,15,0,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/900075/000119312526492197/0001193125-26-492197-index.htm
+CRM,"Salesforce, Inc.",10-Q,2026-10-31,2026-12-03,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1108524/000110852426000260/0001108524-26-000260-index.htm
+CRWD,"CrowdStrike Holdings, Inc.",10-Q,2026-10-31,2026-11-23,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1535527/000153552726000038/0001535527-26-000038-index.htm
+CSCO,"CISCO SYSTEMS, INC.",10-Q,2026-10-24,2026-11-17,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/858877/000085887726000185/0000858877-26-000185-index.htm
+CSX,CSX CORP,10-Q,2026-09-30,2026-10-21,13,1,2,net_income_total cash,0,,,https://www.sec.gov/Archives/edgar/data/277948/000027794826000040/0000277948-26-000040-index.htm
+CTAS,CINTAS CORP,10-Q,2026-08-31,2026-10-07,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/723254/000072325426000047/0000723254-26-000047-index.htm
+CTSH,COGNIZANT TECHNOLOGY SOLUTIONS CORP,10-Q,2026-09-30,2026-10-29,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1058290/000105829026000041/0001058290-26-000041-index.htm
+DASH,"DoorDash, Inc.",10-Q,2026-09-30,2026-10-30,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1792789/000179278926000070/0001792789-26-000070-index.htm
+DDOG,"Datadog, Inc.",10-Q,2026-09-30,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1561550/000162828026070292/0001628280-26-070292-index.htm
+DELL,Dell Technologies Inc.,10-Q,2026-10-30,2026-12-08,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/1571996/000157199626000054/0001571996-26-000054-index.htm
+DLR,Digital Realty Trust,10-Q,2026-09-30,2026-10-30,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1297996/000110465926120710/0001104659-26-120710-index.htm
+EBAY,EBAY INC,10-Q,2026-09-30,2026-10-29,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1065088/000106508826000212/0001065088-26-000212-index.htm
+EQIX,Equinix,10-Q,2026-09-30,2026-10-28,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1101239/000110123926000180/0001101239-26-000180-index.htm
+FAST,FASTENAL CO,10-Q,2026-09-30,2026-10-19,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/815556/000081555626000049/0000815556-26-000049-index.htm
+FTNT,"Fortinet, Inc.",10-Q,2026-09-30,2026-10-30,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1262039/000126203926000027/0001262039-26-000027-index.htm
+GEHC,GE HealthCare Technologies Inc.,10-Q,2026-09-30,2026-10-28,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1932393/000193239326000059/0001932393-26-000059-index.htm
+GILD,"GILEAD SCIENCES, INC.",10-Q,2026-09-30,2026-10-30,13,1,2,net_income_total cash,0,,,https://www.sec.gov/Archives/edgar/data/882095/000088209526000039/0000882095-26-000039-index.htm
+GOOGL,Alphabet Inc.,10-Q,2026-09-30,2026-10-29,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1652044/000165204426000084/0001652044-26-000084-index.htm
+HD,"HOME DEPOT, INC.",10-Q,2026-11-01,2026-11-20,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/354950/000162828026075287/0001628280-26-075287-index.htm
+HON,HONEYWELL INTERNATIONAL INC,10-Q,2026-09-30,2026-10-22,14,1,1,operating_income,2,quarters_add jump,,https://www.sec.gov/Archives/edgar/data/773840/000077384026000143/0000773840-26-000143-index.htm
+HPE,Hewlett Packard Enterprise Co,10-K,2026-10-31,2026-12-14,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1645590/000164559026000100/0001645590-26-000100-index.htm
+IBM,INTERNATIONAL BUSINESS MACHINES CORP,10-Q,2026-09-30,2026-10-22,14,0,2,net_income_total operating_income,0,,,https://www.sec.gov/Archives/edgar/data/51143/000005114326000095/0000051143-26-000095-index.htm
+IDXX,IDEXX LABORATORIES INC,10-Q,2026-09-30,2026-11-02,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/874716/000087471626000135/0000874716-26-000135-index.htm
+INTC,INTEL CORP,10-Q,2026-09-26,2026-10-30,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/50863/000005086326000191/0000050863-26-000191-index.htm
+INTU,INTUIT INC.,10-Q,2026-10-31,2026-11-19,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/896878/000089687826000045/0000896878-26-000045-index.htm
+ISRG,INTUITIVE SURGICAL INC,10-Q,2026-09-30,2026-10-21,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1035267/000103526726000071/0001035267-26-000071-index.htm
+KDP,Keurig Dr Pepper Inc.,10-Q,2026-09-30,2026-11-09,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/1418135/000141813526000066/0001418135-26-000066-index.htm
+KHC,Kraft Heinz Co,10-Q,2026-09-26,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1637459/000163745926000081/0001637459-26-000081-index.htm
+KLAC,KLA CORP,10-Q,2026-09-30,2026-10-29,15,0,1,operating_income,0,,,https://www.sec.gov/Archives/edgar/data/319201/000031920126000034/0000319201-26-000034-index.htm
+KO,COCA COLA CO,10-Q,2026-10-02,2026-10-28,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/21344/000162828026067844/0001628280-26-067844-index.htm
+LIN,LINDE PLC,10-Q,2026-09-30,2026-10-29,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1707925/000162828026068079/0001628280-26-068079-index.htm
+LOW,LOWES COMPANIES INC,10-Q,2026-10-30,2026-11-25,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/60667/000006066726000130/0000060667-26-000130-index.htm
+LRCX,LAM RESEARCH CORP,10-Q,2026-09-27,2026-10-22,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/707549/000070754926000054/0000707549-26-000054-index.htm
+LULU,lululemon athletica inc.,10-Q,2026-11-01,2026-12-08,15,0,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/1397187/000139718726000150/0001397187-26-000150-index.htm
+MAR,Marriott International,10-Q,2026-09-30,2026-11-02,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1048286/000104828626000043/0001048286-26-000043-index.htm
+MCD,MCDONALDS CORP,10-Q,2026-09-30,2026-11-06,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/63908/000006390826000083/0000063908-26-000083-index.htm
+MCHP,MICROCHIP TECHNOLOGY INC,10-Q,2026-09-30,2026-11-05,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/827054/000082705426000062/0000827054-26-000062-index.htm
+MDB,"MongoDB, Inc.",10-Q,2026-10-31,2026-12-01,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1441816/000162828026076464/0001628280-26-076464-index.htm
+MDLZ,"Mondelez International, Inc.",10-Q,2026-09-30,2026-10-29,15,0,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/1103982/000162828026068256/0001628280-26-068256-index.htm
+MELI,MERCADOLIBRE INC,10-Q,2026-09-30,2026-11-05,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1099590/000109959026000029/0001099590-26-000029-index.htm
+META,"Meta Platforms, Inc.",10-Q,2026-09-30,2026-10-22,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1326801/000162828026066773/0001628280-26-066773-index.htm
+MNST,Monster Beverage Corp,10-Q,2026-09-30,2026-11-06,14,1,1,eps_diluted,0,,,https://www.sec.gov/Archives/edgar/data/865752/000110465926123503/0001104659-26-123503-index.htm
+MPWR,"MONOLITHIC POWER SYSTEMS, INC.",10-Q,2026-09-30,2026-11-03,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1280452/000162828026069440/0001628280-26-069440-index.htm
+MRVL,"Marvell Technology, Inc.",10-Q,2026-10-31,2026-12-01,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1835632/000183563226000034/0001835632-26-000034-index.htm
+MSFT,MICROSOFT CORP,10-Q,2026-09-30,2026-10-28,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/789019/000119312526436133/0001193125-26-436133-index.htm
+MU,MICRON TECHNOLOGY INC,10-Q,2026-12-03,2026-12-18,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/723125/000072312526000044/0000723125-26-000044-index.htm
+NFLX,NETFLIX INC,10-Q,2026-09-30,2026-10-21,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1065280/000106528026000291/0001065280-26-000291-index.htm
+NKE,"NIKE, Inc.",10-Q,2026-08-31,2026-10-02,14,1,1,operating_income,0,,,https://www.sec.gov/Archives/edgar/data/320187/000032018726000193/0000320187-26-000193-index.htm
+NOW,"ServiceNow, Inc.",10-Q,2026-09-30,2026-10-28,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1373715/000137371526000096/0001373715-26-000096-index.htm
+NVDA,NVIDIA CORP,10-Q,2026-10-25,2026-12-09,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/1045810/000104581026000101/0001045810-26-000101-index.htm
+NXPI,NXP Semiconductors N.V.,10-Q,2026-09-27,2026-10-27,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1413447/000141344726000059/0001413447-26-000059-index.htm
+ODFL,"OLD DOMINION FREIGHT LINE, INC.",10-Q,2026-09-30,2026-11-04,16,0,0,,1,tag_change,,https://www.sec.gov/Archives/edgar/data/878927/000087892726000033/0000878927-26-000033-index.htm
+ON,ON SEMICONDUCTOR CORP,10-Q,2026-10-02,2026-11-02,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1097864/000109786426000021/0001097864-26-000021-index.htm
+ORCL,ORACLE CORP,10-Q,2026-11-30,2026-12-15,14,1,1,net_income_total,1,jump,,https://www.sec.gov/Archives/edgar/data/1341439/000119312526497485/0001193125-26-497485-index.htm
+ORLY,O REILLY AUTOMOTIVE INC,10-Q,2026-09-30,2026-11-06,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/898173/000089817326000053/0000898173-26-000053-index.htm
+PANW,Palo Alto Networks Inc,10-Q,2026-10-31,2026-11-19,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1327567/000132756726000033/0001327567-26-000033-index.htm
+PAYX,PAYCHEX INC,10-Q,2026-11-30,2026-12-22,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/723531/000072353126000013/0000723531-26-000013-index.htm
+PCAR,PACCAR INC,10-Q,2026-09-30,2026-10-28,13,1,2,operating_income cash,0,,,https://www.sec.gov/Archives/edgar/data/75362/000119312526436124/0001193125-26-436124-index.htm
+PEP,PEPSICO INC,10-Q,2026-09-05,2026-10-08,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/77476/000007747626000048/0000077476-26-000048-index.htm
+PG,PROCTER & GAMBLE Co,10-Q,2026-09-30,2026-10-22,14,1,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/80424/000008042426000256/0000080424-26-000256-index.htm
+PLTR,Palantir Technologies Inc.,10-Q,2026-09-30,2026-11-03,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/1321655/000132165526000048/0001321655-26-000048-index.htm
+PYPL,"PayPal Holdings, Inc.",10-Q,2026-09-30,2026-10-27,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1633917/000163391726000088/0001633917-26-000088-index.htm
+QCOM,QUALCOMM INC,10-K,2026-09-27,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/804328/000080432826000128/0000804328-26-000128-index.htm
+REGN,"REGENERON PHARMACEUTICALS, INC.",10-Q,2026-09-30,2026-10-30,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/872589/000087258926000034/0000872589-26-000034-index.htm
+ROST,"ROSS STORES, INC.",10-Q,2026-08-01,2026-09-01,15,1,0,,1,waiting,10-Q for 2026-10-31 was filed on 2026-12-07,https://www.sec.gov/Archives/edgar/data/745732/000074573226000041/0000745732-26-000041-index.htm
+SBAC,SBA Communications,10-Q,2026-09-30,2026-11-05,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1034054/000103405426000013/0001034054-26-000013-index.htm
+SBUX,STARBUCKS CORP,10-K,2026-09-27,2026-11-12,15,0,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/829224/000082922426000162/0000829224-26-000162-index.htm
+SMCI,"Super Micro Computer, Inc.",10-Q,2026-09-30,2026-11-06,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/1375365/000137536526000027/0001375365-26-000027-index.htm
+SNDK,Sandisk Corp,10-Q,2026-10-02,2026-10-30,16,0,0,,2,jump,,https://www.sec.gov/Archives/edgar/data/2023554/000162828026068601/0001628280-26-068601-index.htm
+SNOW,Snowflake Inc.,10-Q,2026-10-31,2026-12-04,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1640147/000164014726000051/0001640147-26-000051-index.htm
+SNPS,SYNOPSYS INC,10-K,2026-10-31,2026-12-17,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/883241/000088324126000027/0000883241-26-000027-index.htm
+STX,Seagate Technology Holdings plc,10-Q,2026-10-02,2026-10-29,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/1137789/000113778926000309/0001137789-26-000309-index.htm
+TEAM,Atlassian Corp,10-Q,2026-09-30,2026-11-06,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1650372/000165037226000054/0001650372-26-000054-index.htm
+TGT,TARGET CORP,10-Q,2026-10-31,2026-11-25,14,1,1,cash,0,,,https://www.sec.gov/Archives/edgar/data/27419/000002741926000053/0000027419-26-000053-index.htm
+TMUS,"T-Mobile US, Inc.",10-Q,2026-09-30,2026-10-28,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/1283699/000128369926000129/0001283699-26-000129-index.htm
+TSLA,"Tesla, Inc.",10-Q,2026-09-30,2026-10-22,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/0001628280-26-066775-index.htm
+TTWO,TAKE TWO INTERACTIVE SOFTWARE INC,10-Q,2026-09-30,2026-11-09,15,0,1,diluted_shares,0,,,https://www.sec.gov/Archives/edgar/data/946581/000162828026072254/0001628280-26-072254-index.htm
+TXN,TEXAS INSTRUMENTS INC,10-Q,2026-09-30,2026-10-23,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/97476/000009747626000169/0000097476-26-000169-index.htm
+UBER,"Uber Technologies, Inc",10-Q,2026-09-30,2026-11-04,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1543151/000154315126000041/0001543151-26-000041-index.htm
+VRTX,VERTEX PHARMACEUTICALS INC,10-Q,2026-09-30,2026-11-03,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/875320/000087532026000291/0000875320-26-000291-index.htm
+WDAY,"Workday, Inc.",10-Q,2026-10-31,2026-11-24,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1327811/000132781126000058/0001327811-26-000058-index.htm
+WDC,WESTERN DIGITAL CORP,10-Q,2026-10-02,2026-10-23,16,0,0,,1,jump,,https://www.sec.gov/Archives/edgar/data/106040/000162828026066933/0001628280-26-066933-index.htm
+WMT,Walmart Inc.,10-Q,2026-10-31,2026-11-30,15,1,0,,0,,,https://www.sec.gov/Archives/edgar/data/104169/000010416926000174/0000104169-26-000174-index.htm
+ZS,"Zscaler, Inc.",10-Q,2026-10-31,2026-12-02,16,0,0,,0,,,https://www.sec.gov/Archives/edgar/data/1713683/000171368326000257/0001713683-26-000257-index.htm

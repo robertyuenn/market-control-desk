@@ -1,0 +1,19 @@
+# Every limit in one place, each with its reason. All are proposed; the owner has not confirmed them.
+
+[prices]
+start = 2024-12-31            # two years of history before the first live day
+recheck_sessions = 5          # look again at the last five sessions, to catch corrected closes
+ready_minutes = 150           # wait after the close, so that late exchange corrections are in
+jump_share = 0.20             # a one-day move above 20%, after splits, needs a second look
+
+[facts]
+from = 2018-01-01             # older figures are not loaded
+check_from = 2023-01-01       # statement checks cover reports from here on
+
+[checks]
+rounding_units = 3.0          # allowed difference: 3 of the smallest unit the report uses
+rounding_share = 0.0          # no extra allowance as a share of the figure
+jump_share = 0.50             # revenue or assets 50% away from a year earlier needs a second look
+partial_tag_share = 0.005     # two tags more than 0.5% apart are not the same thing
+stale_days_quarter = 45       # 10-Q: due 40 days after the quarter end, plus 5
+stale_days_annual = 65        # 10-K: due 60 days after the year end, plus 5

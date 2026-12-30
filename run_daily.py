@@ -1,0 +1,81 @@
+"""Run the desk once. Safe to run at any time and as often as you like.
+
+    .venv/bin/python run_daily.py --source sample     invented prices, no key needed
+    .venv/bin/python run_daily.py --source alpaca     real prices, needs the key in .env
+
+The exit code is 0 for green or amber and 1 for red, so a scheduler can see a failure.
+"""
+
+import argparse
+import fcntl
+import sys
+import traceback
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+from market_desk.daily import RED, DailyRun  # noqa: E402
+from market_desk.errors import DeskError  # noqa: E402
+from market_desk.prices import open_source  # noqa: E402
+from market_desk.report import CompanyReport, status_text, write_tables, write_whole  # noqa: E402
+from market_desk.sec_client import SecClient  # noqa: E402
+from market_desk.sessions import NEW_YORK  # noqa: E402
+from market_desk.settings import ROOT, load_companies, load_concepts, load_settings  # noqa: E402
+from market_desk.store import Store  # noqa: E402
+
+
+def work(source_name: str, now: datetime, with_sec: bool) -> int:
+    """Do one run and write the output files. Return the exit code."""
+    data, output = ROOT / "data" / source_name, ROOT / "output" / source_name
+    companies, concepts, settings = load_companies(), load_concepts(), load_settings()
+    store = Store(data / "desk.sqlite", source_name)
+    source = open_source(source_name, ROOT / ".env")
+    client = SecClient(ROOT / "data" / "sec") if with_sec else None
+    tags = {tag for rule in concepts.values() for tag in rule["tags"]}
+    result = DailyRun(store, source, companies, settings, now, client, tags).go()
+
+    flags: dict[str, int] = {}
+    if with_sec:
+        today = now.astimezone(NEW_YORK).date()
+        reports = [CompanyReport(store, one, concepts, settings, today) for one in companies]
+        flags = write_tables(output, reports)
+    text = status_text(result, flags, store.day_statuses())
+    write_whole(output / "status.txt", text)
+    print(text + f"\nData fingerprint  {store.fingerprint()}")
+    store.close()
+    return 1 if result.colour == RED else 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Run the market control desk once.")
+    parser.add_argument("--source", choices=["sample", "alpaca"], required=True)
+    parser.add_argument("--no-sec", action="store_true", help="skip the SEC part")
+    parser.add_argument("--at", help="pretend it is this New York time, e.g. 2026-12-29T19:00")
+    options = parser.parse_args()
+    if options.at and options.source != "sample":
+        parser.error("--at is for tests with sample prices only")
+    now = datetime.now(NEW_YORK)
+    if options.at:
+        now = datetime.fromisoformat(options.at).replace(tzinfo=NEW_YORK)
+
+    folder = ROOT / "data" / options.source
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "run.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print("Another run is still working. This one stops.", file=sys.stderr)
+            return 1
+        try:
+            return work(options.source, now, not options.no_sec)
+        except Exception as error:  # whatever happens, the status file must not stay green
+            detail = str(error) if isinstance(error, DeskError) else traceback.format_exc()
+            text = f"STATUS: RED\n\nThe run at {now:%Y-%m-%d %H:%M %Z} stopped.\n{detail}\n"
+            write_whole(ROOT / "output" / options.source / "status.txt", text)
+            print(text, file=sys.stderr)
+            return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
