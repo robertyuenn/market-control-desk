@@ -5,7 +5,7 @@ from pathlib import Path
 from market_desk.book import CAUSES, CONTROL, DESK, Ledger
 from market_desk.breaks import NAMES
 from market_desk.planting import AnswerKey
-from market_desk.portfolio import OFFICIAL, BookResult
+from market_desk.portfolio import OFFICIAL, TRIAL_NAME, BookResult, known_books
 from market_desk.report import write_table
 from market_desk.score import FALSE_ALARM, breaks, mark, scorecard
 from market_desk.store import Store
@@ -13,7 +13,7 @@ from market_desk.store import Store
 CAUSE_NAMES = {
     "price_pnl": "price moves",
     "trade_pnl": "new trades",
-    "dividend_pnl": "dividends",
+    "dividend_pnl": "dividends and spin-offs",
     "fee_pnl": "fees",
     "correction_pnl": "corrections of earlier days",
 }
@@ -22,11 +22,17 @@ SHOWN_BREAKS = 10
 
 def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -> list[str]:
     """Write the tables of the current count. Return its lines for the status page."""
+    base = result.name.removesuffix(TRIAL_NAME)
+    counts = [
+        (kind, Ledger(store, name))
+        for name, _, kind, _ in known_books(store)
+        if name in (base, base + TRIAL_NAME)
+    ]
     ledger = Ledger(store, result.name)
     days = ledger.days()
     if not days:
         return ["", "PORTFOLIO", f"  {result.waiting}"]
-    _write_days(folder, ledger, days)
+    _write_days(folder, counts)
     _write_positions(folder, ledger, days[-1][0])
     all_breaks = breaks(ledger)
     write_table(
@@ -39,7 +45,8 @@ def write_book(folder: Path, store: Store, key: AnswerKey, result: BookResult) -
             for b in all_breaks
         ],
     )  # fmt: skip
-    totals = _write_scorecard(folder, ledger, key, days)
+    _write_scorecard(folder, counts, key)
+    totals = _totals(ledger, key, days)
     return _status(ledger, days, result, [b for b in all_breaks if b.open], totals)
 
 
@@ -50,19 +57,20 @@ def _day_totals(ledger: Ledger, side: str, day: str) -> dict[str, float]:
     }
 
 
-def _write_days(folder: Path, ledger: Ledger, days: list[tuple]) -> None:
+def _write_days(folder: Path, counts: list[tuple[str, Ledger]]) -> None:
     rows = []
-    for day, timing, control_value, desk_value in days:
+    every = [(kind, ledger, *day) for kind, ledger in counts for day in ledger.days()]
+    for kind, ledger, day, timing, control_value, desk_value in every:
         control, desk = (_day_totals(ledger, side, day) for side in (CONTROL, DESK))
         rows.append(
-            [day, timing, f"{desk['reported']:.2f}", f"{control['total']:.2f}",
+            [kind, day, timing, f"{desk['reported']:.2f}", f"{control['total']:.2f}",
              f"{desk['reported'] - control['total']:.2f}",
              *(f"{control[cause]:.2f}" for cause in CAUSES),
              f"{desk_value:.2f}", f"{control_value:.2f}"]
         )  # fmt: skip
     write_table(
         folder / "daily_pnl.csv",
-        ["day", "timing", "desk_reported_usd", "control_usd", "difference_usd",
+        ["count", "day", "timing", "desk_reported_usd", "control_usd", "difference_usd",
          *(f"control_{cause}_usd" for cause in CAUSES), "desk_value_usd", "control_value_usd"],
         rows,
     )  # fmt: skip
@@ -84,16 +92,21 @@ def _write_positions(folder: Path, ledger: Ledger, day: str) -> None:
     )  # fmt: skip
 
 
-def _write_scorecard(folder: Path, ledger: Ledger, key: AnswerKey, days: list) -> dict:
-    """Days on schedule and days caught up later are never added up without saying so."""
-    marked, judged = mark(ledger, key)
+def _write_scorecard(folder: Path, counts: list[tuple[str, Ledger]], key: AnswerKey) -> None:
+    """Trial and official days, on schedule and caught up: four groups, never added together."""
     rows = []
-    for timing in ("on schedule", "caught up"):
-        mine = {row[0] for row in days if row[1] == timing}
-        for row in scorecard(marked, judged, mine):
-            rows.append([timing, len(mine), *row.values()])
-    header = ["days_done", "number_of_days", *scorecard([], [])[0]]
+    for kind, ledger in counts:
+        marked, judged = mark(ledger, key)
+        for timing in ("on schedule", "caught up"):
+            mine = {row[0] for row in ledger.days() if row[1] == timing}
+            for row in scorecard(marked, judged, mine):
+                rows.append([kind, timing, len(mine), *row.values()])
+    header = ["count", "days_done", "number_of_days", *scorecard([], [])[0]]
     write_table(folder / "scorecard.csv", header, rows)
+
+
+def _totals(ledger: Ledger, key: AnswerKey, days: list) -> dict:
+    marked, judged = mark(ledger, key)
     return {
         "planted": len(marked),
         "found": sum(bool(one.found_on) for one in marked),
@@ -107,14 +120,18 @@ def _write_scorecard(folder: Path, ledger: Ledger, key: AnswerKey, days: list) -
 def _status(ledger: Ledger, days: list, result: BookResult, still_open: list, totals: dict):
     day = days[-1][0]
     control, desk = (_day_totals(ledger, side, day) for side in (CONTROL, DESK))
-    counts = "this count is official" if result.kind == OFFICIAL else "a trial, nothing counts yet"
+    counts = "OFFICIAL" if result.kind == OFFICIAL else "TRIAL. Nothing here counts"
+    if result.kind != OFFICIAL and result.official:
+        counts += f". The official count opens on {result.official}"
     lines = [
         "",
         "PORTFOLIO (simulated, no real money, all in USD)",
         f"  Count {result.name}, opened {days[0][0]}: {counts}",
         f"  Days booked: {totals['on schedule']} on schedule, {totals['caught up']} caught up",
     ]
-    if result.started and len(ledger.store.db.execute("SELECT 1 FROM book").fetchall()) > 1:
+    base = result.name.removesuffix(TRIAL_NAME)
+    others = {name.removesuffix(TRIAL_NAME) for name, *_ in known_books(ledger.store)} - {base}
+    if result.started and others:
         lines.append("  A rule, the portfolio or the code changed, so A NEW COUNT STARTED.")
     if result.waiting:
         lines.append(f"  {result.waiting}")

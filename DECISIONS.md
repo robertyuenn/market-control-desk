@@ -100,15 +100,18 @@ Values are in [settings.toml](config/settings.toml). All are proposed.
 
 ## Portfolio (stage 2)
 
-The list of 25 shares and their amounts is in [portfolio.toml](config/portfolio.toml). **It is
-proposed. Until the owner approves it, no real-price book opens and nothing counts.**
+The list of 25 shares and their amounts is in [portfolio.toml](config/portfolio.toml). **The owner
+approved the shares, the amounts and Monday 11 January 2027 as the first official day on 30 December
+2026.** The error rules and limits were not part of that approval and stay proposed.
 
 | Choice | Reason | Status |
 |---|---|---|
-| USD 5,000,000 of invented capital, 25 shares, about 6% in cash | Round numbers, no real money | Proposed |
+| USD 5,000,000 of invented capital, 25 shares, about 6% in cash | Round numbers, no real money | **Approved** |
 | A few invented trades a day, up to 10% of a line | Without trades there is nothing to compare except prices | Proposed |
 | Dividends count on the ex-date | The price falls on that day. Cash really arrives weeks later; the gap is not shown | Proposed |
 | A price corrected later goes into the next day's P&L, under "corrections of earlier days" | A day that is closed is never reopened | Proposed |
+| Spin-offs are taken from [events.csv](config/events.csv), a list checked by a person, and booked like a dividend: the new shares count as sold at their first close | Massive has no spin-offs. It listed two as splits of 1.061 and 1.323, and left out a third that came with a reverse split | Proposed |
+| A split with an odd ratio is refused and turns the day red | It is probably a spin-off, and would invent shares | Applied |
 | No interest on cash, no tax on dividends, no borrowing cost | Kept simple; stated as a limit | Proposed |
 
 ## Planted errors and the count (stage 2)
@@ -117,6 +120,8 @@ proposed. Until the owner approves it, no real-price book opens and nothing coun
 |---|---|---|
 | Everything that decides what is planted and reported is in [rules.toml](config/rules.toml) and four code files. Their fingerprint is the name of the count, so **any change starts a new count by itself** | Nobody can improve the rules quietly after seeing results | Proposed |
 | A real count never opens on a past day | Otherwise a good stretch could be chosen afterwards | Proposed |
+| Before the official day the book runs on real prices as a trial, from the first price held. It has a name of its own, opens with its own purchases, and never counts | Problems with real data must show before the count, not during it | Asked for by the owner |
+| The scorecard has four groups: trial or official, on schedule or caught up | They are never added together | Applied |
 | On real prices the errors come from a random seed that is made on the computer and shown to nobody | The author of the checks cannot know them | Proposed |
 | The answer key is a file of its own. The checks do not open it; a test makes sure | The checks must find errors by comparing records | Applied |
 | The score leaves out errors that are still running | It must not tell the reader what to look for | Proposed |

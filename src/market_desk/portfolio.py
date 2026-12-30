@@ -9,13 +9,14 @@ import random
 import tomllib
 from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from market_desk.book import (
     CONTROL,
     DESK,
     DIVIDEND,
+    SPINOFF,
     SPLIT,
     Ledger,
     event_bookings,
@@ -33,6 +34,7 @@ from market_desk.store import Store
 
 FROZEN = ("book.py", "planting.py", "breaks.py", "portfolio.py")
 OFFICIAL, TRIAL = "official", "trial"
+TRIAL_NAME = "-trial"  # added to the name of a count for its trial on real prices
 
 
 @dataclass(frozen=True)
@@ -65,27 +67,23 @@ class BookResult:
     days: list[str] = field(default_factory=list)  # booked in this run
     waiting: str = ""
     started: bool = False  # this run opened a new count
+    official: str = ""  # the first official day, if there is one
 
 
 def advance(
     store: Store, key: AnswerKey, plan: Plan, now: datetime, target: date, run: str
 ) -> BookResult:
     """Open the book if needed, then book every finished day that is still missing, in order."""
-    result = BookResult(plan.name)
-    held = store.db.execute("SELECT opened, kind FROM book WHERE name = ?", (plan.name,)).fetchone()
-    if held is None:
-        opened, kind = _opening_day(plan, now, store)
-        if opened is None:
-            result.waiting = "The portfolio is not approved yet, so no real-price book is open."
-            return result
-        if opened > target:
-            result.waiting = f"The book opens on {opened}."
-            return result
-        result.started = True
-    else:
-        opened, kind = date.fromisoformat(held[0]), held[1]
-    result.opened, result.kind = str(opened), kind
-    ledger = Ledger(store, plan.name)
+    count = _current_count(plan, now, target, store)
+    if count is None:
+        waiting = "The portfolio is not approved yet, so no real-price book is open."
+        return BookResult(plan.name, waiting=waiting)
+    name, opened, kind, official = count
+    result = BookResult(name, kind, str(opened), official=official)
+    if opened > target:
+        result.waiting = f"The book opens on {opened}."
+        return result
+    ledger = Ledger(store, name)
     done = {row[0] for row in ledger.days()}
     for day in sessions(opened, target):
         if str(day) in done:
@@ -100,8 +98,9 @@ def advance(
                 version = plan.rules["version"]
                 store.db.execute(
                     "INSERT INTO book VALUES (?, ?, ?, ?, ?)",
-                    (plan.name, str(opened), kind, version, run),
+                    (name, str(opened), kind, version, run),
                 )
+                result.started = True
             _book_day(ledger, key, plan, str(day), max(done, default=""), timing, run)
         except BaseException:
             store.rollback()
@@ -115,20 +114,35 @@ def advance(
     return result
 
 
-def _opening_day(plan: Plan, now: datetime, store: Store) -> tuple[date | None, str]:
-    """Sample books open on a fixed day. A real book never opens on a day already past."""
-    source = store.db.execute("SELECT value FROM setup WHERE name = 'source'").fetchone()[0]
-    if source == "sample":
-        return plan.portfolio["sample_start"], TRIAL
+def _current_count(
+    plan: Plan, now: datetime, target: date, store: Store
+) -> tuple[str, date, str, str] | None:
+    """Name, opening day, kind and first official day of the count that target belongs to.
+
+    Sample books open on a fixed day and are always a trial. On real prices a trial runs over all
+    prices held until the official count opens. An official count never opens on a day already past.
+    The two have different names, so nothing of the trial can get into the official count.
+    """
+    if _setup(store, "source") == "sample":
+        return plan.name, plan.portfolio["sample_start"], TRIAL, ""
     wanted = plan.portfolio["official_start"]
     if not wanted:
-        return None, OFFICIAL
+        return None
     today = str(now.astimezone(NEW_YORK).date())
     # The first run that sees a count fixes its day, so that waiting cannot be used to choose one.
-    first = store.remember(f"count {plan.name}", max(str(wanted), today))
+    first = date.fromisoformat(store.remember(f"count {plan.name}", max(str(wanted), today)))
     store.commit()
-    first_day = date.fromisoformat(first)
-    return sessions(first_day, date.fromordinal(first_day.toordinal() + 10))[0], OFFICIAL
+    official = sessions(first, first + timedelta(days=10))[0]
+    if target >= official:
+        return plan.name, official, OFFICIAL, str(official)
+    opened = date.fromisoformat(_setup(store, "first_day") or str(target))
+    opened = sessions(opened, opened + timedelta(days=10))[0]
+    return plan.name + TRIAL_NAME, opened, TRIAL, str(official)
+
+
+def _setup(store: Store, name: str) -> str:
+    row = store.db.execute("SELECT value FROM setup WHERE name = ?", (name,)).fetchone()
+    return row[0] if row else ""
 
 
 def _closes(store: Store, day: date | str) -> dict[str, float]:
@@ -153,7 +167,7 @@ def _book_day(
         desk_bookings, desk_lines = bookings, lines
     else:
         opened = ledger.days()[0][0]
-        actions = {kind: store.actions(kind) for kind in (SPLIT, DIVIDEND)}
+        actions = {kind: store.actions(kind) for kind in (SPLIT, DIVIDEND, SPINOFF)}
         mine = {
             kind: {where: amount for where, amount in found.items() if where[0] in names}
             for kind, found in actions.items()

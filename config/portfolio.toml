@@ -1,9 +1,9 @@
-# The simulated portfolio. No real money. PROPOSED: the owner has not approved it yet.
+# The simulated portfolio. No real money. The owner approved the shares, the amounts and the
+# first official day on 30 December 2026.
 #
-# official_start is empty until the owner approves the list. While it is empty the book runs on
-# sample prices only, and nothing counts. To start the official count, write a date here, such as
-# "2027-01-11", and commit. Any later change to this file starts a new count.
-official_start = ""
+# Before official_start the book runs on real prices as a trial that never counts. Any change to
+# this file starts a new count, which opens on the day it is first seen, never on an earlier one.
+official_start = "2027-01-11"
 
 capital = 5_000_000           # USD, invented
 sample_start = 2026-10-01     # where the demo book on sample prices opens

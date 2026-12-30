@@ -7,8 +7,9 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from market_desk.errors import DeskError, NotReady, SourceBlocked
-from market_desk.prices import MassiveSource, open_source, read_env
-from market_desk.sessions import NEW_YORK
+from market_desk.prices import Event, MassiveSource, load_events, open_source, read_env
+from market_desk.sessions import NEW_YORK, is_session
+from market_desk.settings import CONFIG
 
 FIRST, LAST = date(2026, 12, 1), date(2026, 12, 2)
 
@@ -40,8 +41,9 @@ class Web:
         self.waits.append(seconds)
         self.time += seconds
 
-    def source(self, today=LAST):
-        return MassiveSource("my-key", self.get, self.wait, lambda: self.time, lambda: today)
+    def source(self, today=LAST, known=()):
+        clock = lambda: self.time  # noqa: E731
+        return MassiveSource("my-key", self.get, self.wait, clock, lambda: today, known)
 
 
 def test_one_call_a_day_unadjusted_and_only_our_names():
@@ -151,3 +153,30 @@ def test_an_empty_key_stops_with_a_clear_message(tmp_path):
     env.write_text("MASSIVE_API_KEY='abc'\n")
     assert read_env(env)["MASSIVE_API_KEY"] == "abc"
     assert "abc" not in repr(open_source("massive", env))
+
+
+def test_a_checked_event_replaces_what_the_source_lists():
+    """The source calls a spin-off a split of 1.061. One new share for four old, closing at 40."""
+    wrong = {"ticker": "ONE", "execution_date": "2026-12-01", "split_from": 1, "split_to": 1.061}
+    web = Web({"results": [wrong]}, {"results": []}, market(FIRST, NEW=40.0, ONE=9.0))
+    known = [
+        Event("ONE", FIRST, 1.0, "NEW", 0.25),
+        Event("ELSE", FIRST, 0.5, "", 0.0),  # not a share we follow
+        Event("ONE", date(2026, 1, 2), 0.5, "", 0.0),  # outside the days asked for
+    ]
+    found = web.source(known=known).actions(["ONE"], FIRST, LAST)
+    assert [(one.kind, one.amount) for one in found] == [("split", 1.0), ("spinoff", 10.0)]
+
+
+def test_a_new_company_without_a_price_stops_the_run():
+    web = Web({"results": []}, {"results": []}, market(FIRST, ONE=9.0))
+    with pytest.raises(DeskError, match="no price for NEW"):
+        web.source(known=[Event("ONE", FIRST, 1.0, "NEW", 0.25)]).actions(["ONE"], FIRST, LAST)
+
+
+def test_every_checked_event_is_a_trading_day_and_names_its_source():
+    events = load_events()
+    assert events and all(is_session(one.day) for one in events)
+    assert all(one.split != 1 or one.child for one in events)
+    text = (CONFIG / "events.csv").read_text().splitlines()[1:]
+    assert all("https://" in line for line in text)

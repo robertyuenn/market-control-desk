@@ -7,6 +7,7 @@ missing or wrong, or when the SEC part failed on that run. Red days are tried ag
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from fractions import Fraction
 
 from market_desk.errors import DeskError, NotReady, require_number
 from market_desk.prices import Bar, PriceSource
@@ -50,6 +51,11 @@ class RunResult:
             return RED
         amber = self.not_ready or any(day.colour == AMBER for day in self.days)
         return AMBER if amber else GREEN
+
+
+def is_simple(ratio: float) -> bool:
+    """True for a real split such as 3 for 2, 1 for 10 or 21 for 20. Spin-offs give odd ratios."""
+    return abs(float(Fraction(ratio).limit_denominator(20)) - ratio) < 1e-4
 
 
 class DailyRun:
@@ -120,7 +126,7 @@ class DailyRun:
         size = self.source.batch_days
         batches = [wanted[at : at + size] for at in range(0, len(wanted), size)]
         try:
-            self._save_actions(wanted[0], wanted[-1])
+            self._save_actions(result, wanted[0], wanted[-1])
             for number, days in enumerate(batches, 1):
                 mine = [day for day in pending if day in days]
                 try:
@@ -146,11 +152,19 @@ class DailyRun:
                 if day not in done:
                     self._finish(result, day, [f"prices not received: {error}"], [])
 
-    def _save_actions(self, first: date, last: date) -> None:
-        """Splits and dividends, from some weeks back, because some are reported late."""
+    def _save_actions(self, result: RunResult, first: date, last: date) -> None:
+        """Splits, dividends and spin-offs, from some weeks back, because some are reported late."""
         first = max(self.start, first - timedelta(days=self.settings["prices"]["action_days"]))
         for action in self.source.actions(self.symbols, first, last):
             amount = require_number(action.amount, f"{action.symbol} {action.kind}", positive=True)
+            if action.kind == "split" and not is_simple(amount):
+                problem = (
+                    f"{action.symbol} {action.day}: the source lists a split of {amount:g}, which"
+                    " is no usual ratio. It may be a spin-off. Check it and add it to events.csv"
+                )
+                result.problems.append(problem)
+                self._log("problem", problem)
+                continue
             self.store.save_action(action.symbol, str(action.day), action.kind, amount, self.run)
 
     def _judge_all(self, result: RunResult, pending: list[date]) -> None:
@@ -213,7 +227,7 @@ class DailyRun:
     def _warnings(self, day: date, held: dict, before: dict) -> list[str]:
         """Prices that are possible but need a second look."""
         warnings = []
-        splits = self.store.actions("split")
+        splits, spinoffs = self.store.actions("split"), self.store.actions("spinoff")
         limit = self.settings["prices"]["jump_share"]
         for symbol, (close, volume) in sorted(held.items()):
             if symbol not in before:
@@ -223,9 +237,16 @@ class DailyRun:
             for (who, when), amount in splits.items():
                 if who == symbol and then < when <= str(day):
                     ratio *= amount
-            move = close * ratio / old_close - 1
+            given = sum(
+                amount
+                for (who, when), amount in spinoffs.items()
+                if who == symbol and then < when <= str(day)
+            )
+            move = (close * ratio + given) / old_close - 1
             if abs(move) > limit:
-                warnings.append(f"{symbol} moved {move:+.0%} from {then}, after any split")
+                warnings.append(
+                    f"{symbol} moved {move:+.0%} from {then}, after any split or spin-off"
+                )
             if close == old_close and volume in (0, old_volume):
                 warnings.append(f"{symbol} has the same close and volume as {then}: stale?")
         return warnings

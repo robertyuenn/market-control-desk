@@ -4,6 +4,7 @@ SampleSource invents prices, so that everything can be tested without a key. The
 data and must never be shown as such. MassiveSource reads real closes with the owner's key.
 """
 
+import csv
 import json
 import random
 import time
@@ -14,8 +15,9 @@ from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlencode
 
-from market_desk.errors import DeskError, NotReady, SourceBlocked
+from market_desk.errors import DeskError, NotReady, SourceBlocked, require_number
 from market_desk.sessions import NEW_YORK, sessions
+from market_desk.settings import CONFIG
 from market_desk.web import http_get
 
 
@@ -31,12 +33,34 @@ class Bar:
 
 @dataclass(frozen=True)
 class Action:
-    """A split (amount = new shares for one old) or a cash dividend (USD per share)."""
+    """A split (new shares for one old), a cash dividend, or a spin-off (USD per old share)."""
 
     symbol: str
     day: date  # the ex-date
-    kind: str  # "split" or "dividend"
+    kind: str  # "split", "dividend" or "spinoff"
     amount: float
+
+
+@dataclass(frozen=True)
+class Event:
+    """A split or spin-off that a person checked, because the source shows it wrongly."""
+
+    symbol: str
+    day: date
+    split: float  # new shares for one old; 1 for none
+    child: str  # the new company, if there is one
+    child_per_share: float  # its shares for one old share, before any split that day
+
+
+def load_events(path: Path = CONFIG / "events.csv") -> list[Event]:
+    with path.open(encoding="utf-8", newline="") as file:
+        return [
+            Event(
+                row["ticker"], date.fromisoformat(row["day"]), float(row["split"]), row["child"],
+                float(row["child_per_share"] or 0),
+            )
+            for row in csv.DictReader(file)
+        ]  # fmt: skip
 
 
 class PriceSource(Protocol):
@@ -146,7 +170,9 @@ class MassiveSource:
         wait: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
         today: Callable[[], date] = lambda: datetime.now(NEW_YORK).date(),
+        known: Iterable[Event] = (),
     ):
+        self._known = list(known)
         self._headers = {"Authorization": f"Bearer {key}"}
         self._get, self._wait, self._clock, self._today = get, wait, clock, today
         self._last_call: float | None = None
@@ -223,7 +249,11 @@ class MassiveSource:
         raise DeskError("Massive returned too many pages; the answer may be incomplete.")
 
     def actions(self, symbols: list[str], first: date, last: date) -> list[Action]:
-        """Splits and cash dividends by ex-date, as announced, not adjusted for later splits."""
+        """Splits, cash dividends and spin-offs by ex-date, not adjusted for later splits.
+
+        Massive has no spin-offs. It showed two as splits of 1.061 and 1.323 and left out a third,
+        so the events in config/events.csv, checked by a person, take the place of its own.
+        """
         names = ",".join(symbols)
         splits: dict[tuple[str, date], float] = {}
         between = {"execution_date.gte": str(first), "execution_date.lte": str(last)}
@@ -238,12 +268,27 @@ class MassiveSource:
             key = (row["ticker"], date.fromisoformat(row["ex_dividend_date"]))
             # two different dividends on one ex-date are added; the same record twice is not
             dividends.setdefault(key, {})[row["id"]] = row["cash_amount"]
-        return [
-            Action(who, day, "split", ratio) for (who, day), ratio in sorted(splits.items())
-        ] + [
-            Action(who, day, "dividend", sum(parts.values()))
-            for (who, day), parts in sorted(dividends.items())
+        mine = [e for e in self._known if e.symbol in symbols and first <= e.day <= last]
+        splits.update({(e.symbol, e.day): e.split for e in mine})
+        spinoffs = [
+            Action(e.symbol, e.day, "spinoff", e.child_per_share * self._child_close(e))
+            for e in mine
+            if e.child
         ]
+        return (
+            [Action(who, day, "split", ratio) for (who, day), ratio in sorted(splits.items())]
+            + [
+                Action(who, day, "dividend", sum(parts.values()))
+                for (who, day), parts in sorted(dividends.items())
+            ]
+            + spinoffs
+        )
+
+    def _child_close(self, event: Event) -> float:
+        """The new company's first close, which is what one of its shares is taken to be worth."""
+        for bar in self._one_day(event.day, {event.child}):
+            return require_number(bar.close, f"{event.child} close", positive=True)
+        raise DeskError(f"Massive has no price for {event.child} on {event.day}.")
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -267,4 +312,4 @@ def open_source(name: str, env_file: Path) -> PriceSource:
     key = read_env(env_file).get("MASSIVE_API_KEY", "")
     if not key:
         raise DeskError("MASSIVE_API_KEY is empty in .env. See .env.example.")
-    return MassiveSource(key)
+    return MassiveSource(key, known=load_events())

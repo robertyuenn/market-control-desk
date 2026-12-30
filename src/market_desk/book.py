@@ -17,8 +17,8 @@ from market_desk.store import Store
 
 CONTROL, DESK = "control", "desk"
 SIDES = (CONTROL, DESK)
-CAPITAL, OPENING, TRADE, CANCEL, SPLIT, DIVIDEND = (
-    "capital", "opening", "trade", "cancel", "split", "dividend",
+CAPITAL, OPENING, TRADE, CANCEL, SPLIT, DIVIDEND, SPINOFF = (
+    "capital", "opening", "trade", "cancel", "split", "dividend", "spinoff",
 )  # fmt: skip
 CENT = 0.005
 
@@ -96,7 +96,9 @@ def value_day(
                 causes["correction_pnl"] += gain - one.fee
                 continue
             causes["fee_pnl"] -= one.fee
-            name = {SPLIT: "price_pnl", DIVIDEND: "dividend_pnl"}.get(one.kind, "trade_pnl")
+            name = {
+                SPLIT: "price_pnl", DIVIDEND: "dividend_pnl", SPINOFF: "dividend_pnl",
+            }.get(one.kind, "trade_pnl")  # fmt: skip
             causes[name] += gain
         total = sum(causes.values())
         lines[symbol] = Line(symbol, quantity, mark, **causes, total=total, reported=total)
@@ -152,15 +154,18 @@ def event_bookings(
     opened: str,
     day: str,
 ) -> list[Booking]:
-    """Splits and dividends that are due and not booked yet, whole or in part.
+    """Splits, dividends and spin-offs that are due and not booked yet, whole or in part.
+
+    A spin-off is booked like a dividend: the new company's shares are taken as sold at their first
+    close. Its amount is in USD for one share held before the ex-date, so before any split that day.
 
     actions maps kind to {(symbol, ex-date): amount}. held_before(symbol, ex-date) gives the shares
     held at the close before the ex-date. booked maps a reference to (shares, cash) so far. An event
     reported late, or changed later, is booked now, for the difference only.
     """
     bookings = []
-    for kind in (SPLIT, DIVIDEND):
-        for (symbol, ex_date), amount in sorted(actions[kind].items()):
+    for kind in (SPLIT, DIVIDEND, SPINOFF):
+        for (symbol, ex_date), amount in sorted(actions.get(kind, {}).items()):
             if not opened < ex_date <= day:
                 continue
             shares = held_before(symbol, ex_date)
@@ -168,7 +173,7 @@ def event_bookings(
                 continue
             ref = f"{kind} {symbol} {ex_date}"
             old_shares, old_cash = booked.get(ref, (0.0, 0.0))
-            if kind == DIVIDEND:
+            if kind != SPLIT:
                 more, cash, price = 0.0, shares * amount - old_cash, amount
             else:
                 whole = float((shares * amount + 1e-9) // 1)
@@ -224,8 +229,8 @@ class Ledger:
     def booked_events(self, side: str) -> dict[str, tuple[float, float]]:
         rows = self.store.db.execute(
             "SELECT ref, SUM(quantity), SUM(cash) FROM booking WHERE book = ? AND side = ?"
-            " AND kind IN (?, ?) GROUP BY ref",
-            (self.name, side, SPLIT, DIVIDEND),
+            " AND kind IN (?, ?, ?) GROUP BY ref",
+            (self.name, side, SPLIT, DIVIDEND, SPINOFF),
         )
         return {ref: (quantity, cash) for ref, quantity, cash in rows}
 

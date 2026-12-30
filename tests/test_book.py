@@ -4,6 +4,7 @@ import pytest
 
 from market_desk.book import (
     DIVIDEND,
+    SPINOFF,
     SPLIT,
     Booking,
     Line,
@@ -76,3 +77,17 @@ def test_a_value_that_does_not_roll_forward_stops_the_run():
     line = value_day(DAY, HELD, [], {"ONE": 52.0})
     with pytest.raises(DeskError, match="does not roll forward"):
         roll_forward(5_000, line, 5_200.02, "Control")
+
+
+def test_a_spin_off_and_a_reverse_split_on_one_day_are_no_loss():
+    """100 shares at 50. One new share for two old, worth 30: 15 for each old share, USD 1,500.
+    Then two old shares become one. It closes at 72, which is 36 for each old one: a gain of 1."""
+    actions = {SPLIT: {("ONE", DAY): 0.5}, DIVIDEND: {}, SPINOFF: {("ONE", DAY): 15.0}}
+    closes = {"ONE": 72.0}
+    due = event_bookings(actions, lambda *_: 100.0, {}, closes, "2026-12-01", DAY)
+    assert [(b.kind, b.quantity, b.cash) for b in due] == [(SPLIT, -50, 0), (SPINOFF, 0, 1500)]
+    line = value_day(DAY, HELD, due, closes)["ONE"]
+    assert (line.quantity, line.price_pnl, line.dividend_pnl) == (50, -1400, 1500)
+    assert line.total == 100
+    booked = {b.ref: (b.quantity, b.cash) for b in due}
+    assert event_bookings(actions, lambda *_: 100.0, booked, closes, "2026-12-01", DAY) == []

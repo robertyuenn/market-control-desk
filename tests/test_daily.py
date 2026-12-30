@@ -5,7 +5,7 @@ from datetime import date
 import pytest
 from helpers import ONE, TWO, new_york, open_store, settings
 
-from market_desk.daily import DailyRun
+from market_desk.daily import DailyRun, is_simple
 from market_desk.errors import DeskError
 from market_desk.prices import Bar, SampleSource
 from market_desk.report import status_text
@@ -180,3 +180,23 @@ def test_the_first_day_stays_the_same_when_the_plan_moves_on(tmp_path):
     source.earliest = lambda: date(2026, 12, 10)
     result = run(store, source, EVENING.format(17))
     assert (result.colour, len(result.days)) == ("green", 1)
+
+
+def test_an_odd_split_is_not_used_and_turns_the_day_red(tmp_path):
+    """Massive listed two spin-offs as splits of 1.061 and 1.323."""
+    store = open_store(tmp_path)
+    source = SampleSource(splits={("ONE", date(2026, 12, 15)): 1.061})
+    result = run(store, source, EVENING.format(16))
+    assert result.colour == "red" and "events.csv" in result.problems[0]
+    assert store.actions("split") == {}
+    assert [is_simple(x) for x in (3, 1.5, 0.1, 1.05, 25, 1.061, 1.323)] == [True] * 5 + [False] * 2
+
+
+def test_a_spin_off_is_taken_into_account_before_a_move_is_called_large(tmp_path):
+    store = open_store(tmp_path)
+    source = SampleSource()
+    run(store, source, EVENING.format(15))
+    close = store.prices_on("2026-12-15")["ONE"][0]
+    store.save_action("ONE", "2026-12-16", "spinoff", close / 2, "test")
+    result = run(store, source, EVENING.format(16))
+    assert "ONE moved +5" in result.days[-1].reasons[0]  # no real fall, so half of it is too much

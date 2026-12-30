@@ -1,18 +1,18 @@
 # What the checks find
 
-Written by `run_measure.py`. 300 invented markets of 62 trading days each, rules version 1, count 9ac667d82f.
+Written by `run_measure.py`. 300 invented markets of 62 trading days each, rules version 1, count 7892415e46.
 
 | Check | Planted | Found | Found % | Only later than the first day | Side effects | False alarms | Planted USD | Missed USD |
 |---|---|---|---|---|---|---|---|---|
-| 1. Trade on one side only | 842 | 842 | 100.0 | 0 | 0 | 0 | 173,615 | 0 |
-| 2. Trade booked twice | 869 | 869 | 100.0 | 0 | 0 | 0 | 187,686 | 0 |
-| 3. Wrong quantity or sign | 845 | 845 | 100.0 | 0 | 0 | 0 | 696,181 | 0 |
-| 4. Wrong trade price | 842 | 832 | 98.8 | 0 | 0 | 0 | 157,736 | 25 |
-| 5. Stale close | 1,171 | 1,156 | 98.7 | 69 | 11 | 3 | 6,900,086 | 1,663 |
-| 6. Close away from the independent price | 1,196 | 1,046 | 87.5 | 17 | 25 | 526 | 4,921,157 | 40,879 |
-| 7. Dividend missed or wrong | 490 | 490 | 100.0 | 0 | 0 | 0 | 288,370 | 0 |
-| 8. Split missed or wrong | 295 | 295 | 100.0 | 0 | 0 | 0 | 165,390,081 | 0 |
-| 9. Reported P&L without support | 1,167 | 1,167 | 100.0 | 0 | 0 | 0 | 7,653,661 | 0 |
+| 1. Trade on one side only | 834 | 834 | 100.0 | 0 | 0 | 0 | 175,059 | 0 |
+| 2. Trade booked twice | 825 | 825 | 100.0 | 0 | 0 | 0 | 154,109 | 0 |
+| 3. Wrong quantity or sign | 874 | 874 | 100.0 | 0 | 0 | 0 | 631,383 | 0 |
+| 4. Wrong trade price | 877 | 874 | 99.7 | 0 | 0 | 0 | 181,085 | 7 |
+| 5. Stale close | 1,161 | 1,142 | 98.4 | 60 | 12 | 3 | 6,393,693 | 1,958 |
+| 6. Close away from the independent price | 1,085 | 944 | 87.0 | 10 | 40 | 507 | 4,485,016 | 37,057 |
+| 7. Dividend missed or wrong | 512 | 512 | 100.0 | 0 | 0 | 0 | 274,315 | 0 |
+| 8. Split missed or wrong | 288 | 288 | 100.0 | 0 | 0 | 0 | 144,665,194 | 0 |
+| 9. Reported P&L without support | 1,247 | 1,247 | 100.0 | 0 | 0 | 0 | 8,299,379 | 0 |
 | 10. Difference that no other check explains | 0 | 0 | n/a | 0 | 0 | 0 | 0 | 0 |
 
 Planted and missed USD add up the largest effect of each error on the desk's value or its P&L.

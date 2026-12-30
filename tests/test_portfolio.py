@@ -12,9 +12,10 @@ from helpers import new_york, open_store
 
 from market_desk import breaks as breaks_module
 from market_desk.book import CONTROL, DESK, Ledger
+from market_desk.book_report import write_book
 from market_desk.breaks import NAMES
 from market_desk.planting import AnswerKey
-from market_desk.portfolio import OFFICIAL, TRIAL, advance, load_plan
+from market_desk.portfolio import OFFICIAL, TRIAL, TRIAL_NAME, advance, load_plan
 from market_desk.prices import SampleSource
 from market_desk.score import mark, scorecard
 from market_desk.sessions import sessions
@@ -182,3 +183,48 @@ def test_the_answer_key_refuses_changes(tmp_path):
     _, key, _ = go(tmp_path, date(2026, 11, 20))
     with pytest.raises(Exception, match="never changed"):
         key.db.execute("UPDATE error SET number = 1")
+
+
+def test_a_trial_runs_on_real_prices_until_the_official_day_and_stays_apart(tmp_path):
+    """The official count opens on 9 November. Everything before it is a trial, in its own book."""
+    start = date(2026, 11, 9)
+    plan = replace(PLAN, portfolio={**PLAN.portfolio, "official_start": str(start)})
+    store = open_store(tmp_path, "massive")
+    store.remember("first_day", str(FIRST))
+    _, key, result = go(tmp_path, date(2026, 11, 5), plan, store=store)
+    assert (result.kind, result.official) == (TRIAL, str(start))
+    trial = Ledger(store, plan.name + TRIAL_NAME)
+    assert trial.days()[0][0] == str(FIRST)
+    text = "\n".join(write_book(tmp_path, store, key, result))
+    assert "TRIAL. Nothing here counts. The official count opens on 2026-11-09" in text
+
+    go(tmp_path, date(2026, 11, 6), plan, store=store)
+    before = trial.days()
+    assert before[-1][0] == "2026-11-06"
+    _, key, result = go(tmp_path, date(2026, 11, 10), plan, store=store)
+    assert (result.kind, result.name) == (OFFICIAL, plan.name)
+    assert result.days == ["2026-11-09", "2026-11-10"] and result.started
+    assert trial.days() == before
+    official = Ledger(store, plan.name)
+    assert official.lines(CONTROL, "2026-11-09") != trial.lines(CONTROL, "2026-11-06")
+    assert not {e.id for e in key.errors(trial.name)} & {e.id for e in key.errors(official.name)}
+
+    text = "\n".join(write_book(tmp_path, store, key, result))
+    assert "OFFICIAL" in text and "NEW COUNT" not in text
+    rows = [line.split(",")[:3] for line in (tmp_path / "scorecard.csv").read_text().splitlines()]
+    groups = {tuple(row) for row in rows[1:]}
+    assert groups == {
+        ("trial", "on schedule", "2"), ("trial", "caught up", "25"),
+        ("official", "on schedule", "1"), ("official", "caught up", "1"),
+    }  # fmt: skip
+
+
+def test_a_rule_changed_during_the_official_count_opens_later_never_earlier(tmp_path):
+    plan = replace(PLAN, portfolio={**PLAN.portfolio, "official_start": "2026-11-09"})
+    store = open_store(tmp_path, "massive")
+    store.remember("first_day", str(FIRST))
+    go(tmp_path, date(2026, 11, 13), plan, when="2026-11-09T21:00", store=store)
+    changed = replace(plan, name="changed")
+    when = "2026-11-14T10:00"  # a Saturday, so the next count can open on Monday at the earliest
+    _, _, result = go(tmp_path, date(2026, 11, 13), changed, when=when, store=store, load=False)
+    assert (result.kind, result.official) == (TRIAL, "2026-11-16")

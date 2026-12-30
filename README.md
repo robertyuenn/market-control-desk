@@ -7,7 +7,7 @@ chose, checks them, and says plainly when something is missing, late or odd.
 
 - **The portfolio is simulated.** No real money. Its amounts and trades are invented.
 - **This is stage 2 of 3.** The company research does not exist yet. The official count of planted
-  errors has not started.
+  errors opens on 11 January 2027. Until then the book is a trial that does not count.
 - **The prices in the demo are invented** and marked SAMPLE. The figures from SEC filings are real.
 - **It was built with an AI assistant**, which wrote most of the code and documents. The daily
   numbers themselves use no AI: every figure comes from a filing or from arithmetic you can read.
@@ -96,7 +96,8 @@ the checks.** They show that the parts fit together, not how the checks would do
   and tested on made-up replies only.
 - **Massive's close is not always the official closing price.** It says so itself.
 - The portfolio has shares only: no options, currencies, interest, tax or settlement dates. The
-  provider's lists of splits and dividends do not name spin-offs, so one would show as a loss.
+  provider has no spin-offs, so they come from a list kept by hand, `config/events.csv`. One that is
+  not on the list shows as a loss, or stops the day if the provider calls it an odd split.
 - **Operating income is the weakest figure.** Companies use its tag for different things. Honeywell
   put segment profit there, so the figure is left out for that company. Others may differ too.
 - A flag is a question, not proof of an error. A pass means the tagged numbers agree with each
